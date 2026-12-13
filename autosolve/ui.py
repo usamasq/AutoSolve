@@ -181,91 +181,15 @@ class AUTOSOLVE_PT_main_panel(Panel):
 
 
 
-import threading
-import time
-
-# Worker status cache
-_last_worker_check = 0.0
-_cached_port_in_use = False
-_cached_ping_status = {"ok": False, "error": "Offline"}
-_is_checking_worker = False
-_worker_check_thread = None
-
-# Dependency verification cache/thread
-_dep_check_thread = None
-_dep_check_result = None  # None, "CHECKING", "READY", "MISSING", "SANDBOXED_BLENDER", "INVALID_PATH", "NOT_FUNCTIONAL"
-_dep_check_path = None
-
-def check_worker_status_async(force=False):
-    global _worker_check_thread, _last_worker_check, _is_checking_worker
-    
-    now = time.time()
-    if not force and (now - _last_worker_check < 3.0):
-        return
-        
-    if _is_checking_worker:
-        return
-        
-    _is_checking_worker = True
-    _last_worker_check = now
-    
-    def target():
-        global _cached_port_in_use, _cached_ping_status, _is_checking_worker
-        try:
-            from .worker.client import is_port_in_use, ping_worker
-            port_in_use = is_port_in_use()
-            if port_in_use:
-                ping_status = ping_worker()
-            else:
-                ping_status = {"ok": False, "error": "Offline"}
-            
-            _cached_port_in_use = port_in_use
-            _cached_ping_status = ping_status
-        except Exception as e:
-            _cached_port_in_use = False
-            _cached_ping_status = {"ok": False, "error": str(e)}
-        finally:
-            _is_checking_worker = False
-            
-    _worker_check_thread = threading.Thread(target=target, daemon=True)
-    _worker_check_thread.start()
-
-def check_dependencies_async(python_path):
-    global _dep_check_thread, _dep_check_result, _dep_check_path
-    if _dep_check_thread and _dep_check_thread.is_alive():
-        return
-    
-    _dep_check_path = python_path
-    _dep_check_result = "CHECKING"
-    
-    def target():
-        global _dep_check_result
-        try:
-            from .worker.client import verify_python_environment
-            _dep_check_result = verify_python_environment(python_path)
-        except Exception:
-            _dep_check_result = "MISSING"
-            
-    _dep_check_thread = threading.Thread(target=target, daemon=True)
-    _dep_check_thread.start()
-
-def clear_status_cache():
-    global _last_worker_check, _dep_check_result, _dep_check_path, _cached_port_in_use, _cached_ping_status
-    _last_worker_check = 0.0
-    _cached_port_in_use = False
-    _cached_ping_status = {"ok": False, "error": "Offline"}
-    _dep_check_result = None
-    _dep_check_path = None
+def _draw_classic_pipeline(layout, settings, context):
+    """The pre-0.3 pipeline, kept as a fallback until the benchmark retires it."""
+    box = layout.box()
+    box.label(text="Classic pipeline (fallback)", icon='TRACKING')
+    _draw_tracking_settings(box, settings, context)
+    box.operator("autosolve.run_solve", text="Classic Auto-Track & Solve", icon='TRACKING')
 
 
 def _draw_tracking_settings(layout, settings, context):
-    # Tracking Mode Toggle (Large and Prominent Box)
-    toggle_box = layout.box()
-    row = toggle_box.row(align=True)
-    row.scale_y = 1.5
-    row.prop(settings, "tracking_mode", expand=True)
-    
-    # Core settings
     col = layout.column(align=True)
     row = col.row(align=True)
     row.prop(settings, "quality_preset", text="")
@@ -275,168 +199,6 @@ def _draw_tracking_settings(layout, settings, context):
     row.prop(settings, "tripod_mode", toggle=True, text="Tripod")
     row.prop(settings, "robust_mode", toggle=True, text="Robust")
     row.prop(settings, "batch_tracking", toggle=True, text="Batch")
-    
-    # Inline Local AI Setup card (only shows in AI mode)
-    if settings.tracking_mode == 'AI':
-        # Trigger non-blocking check
-        check_worker_status_async()
-        port_in_use = _cached_port_in_use
-        
-        worker_connected = False
-        device_str = "CPU"
-        if port_in_use:
-            status = _cached_ping_status
-            if status.get("ok"):
-                worker_connected = True
-                device_str = "GPU" if status.get("cuda") else "CPU"
-                
-        try:
-            from .tracker.onnx_predictor import is_onnx_installed
-            onnx_installed = is_onnx_installed()
-        except Exception:
-            onnx_installed = False
-            
-        ai_box = layout.box()
-        ai_box.label(text="Local AI Environment", icon='SYSTEM')
-        
-        # 1. ONNX Optimizer Engine
-        onnx_row = ai_box.row(align=True)
-        if onnx_installed:
-            onnx_row.label(text="Local Optimizer: Ready", icon='CHECKMARK')
-        else:
-            onnx_row.label(text="Local Optimizer: Not Installed", icon='ERROR')
-            onnx_row.operator("autosolve.install_onnx", text="Install Engine", icon='IMPORT')
-            
-        # 2. PyTorch Precision/Tracking Service
-        py_row = ai_box.row(align=True)
-        py_row.prop(settings, "external_python_path", text="Python Path")
-        py_row.operator("autosolve.detect_python", text="Auto-Detect", icon='ZOOM_ALL')
-        
-        state = settings.installer_state
-        progress_msg = settings.installer_progress
-        
-        status_box = ai_box.box()
-        if state == 'INSTALLING':
-            status_box.label(text="Status: Installing AI Packages...", icon='PREVIEW_LOADING')
-            col_p = status_box.column(align=True)
-            col_p.label(text=progress_msg or "Starting installation...", icon='INFO')
-            col_p.label(text="Please wait - this will not freeze Blender.", icon='INFO')
-        elif worker_connected:
-            status_box.label(text=f"Status: Connected ({device_str})", icon='CHECKMARK')
-            status_box.operator("autosolve.stop_worker", text="Stop Local AI Service", icon='CANCEL')
-        else:
-            if settings.external_python_path:
-                if _dep_check_path != settings.external_python_path or _dep_check_result is None:
-                    check_dependencies_async(settings.external_python_path)
-                    
-                if _dep_check_result == "CHECKING":
-                    status_box.label(text="Status: Verifying environment...", icon='PREVIEW_LOADING')
-                elif _dep_check_result == "READY":
-                    status_box.label(text="Status: Local AI Service Ready", icon='CHECKMARK')
-                    status_box.label(text="Will start automatically when tracking is run.", icon='INFO')
-                    status_box.operator("autosolve.start_worker", text="Start AI Service Manually", icon='PLAY')
-                elif _dep_check_result == "SANDBOXED_BLENDER":
-                    warn_box = status_box.box()
-                    warn_box.alert = True
-                    col_w = warn_box.column(align=True)
-                    
-                    import sys
-                    if sys.platform.startswith('linux'):
-                        col_w.label(text="Unsupported Environment (Sandboxed Blender)", icon='ERROR')
-                        col_w.separator()
-                        col_w.label(text="Why: Blender is running in a Snap or Flatpak sandbox,", icon='INFO')
-                        col_w.label(text="     which blocks it from executing external Python processes.")
-                        col_w.separator()
-                        col_w.label(text="How to fix:")
-                        col_w.label(text="1. Uninstall the Snap/Flatpak version of Blender.")
-                        col_w.label(text="2. Download the standard portable (.tar.xz) from blender.org.")
-                        col_w.label(text="3. Extract and run that standard version of Blender.")
-                        col_w.separator()
-                        op = col_w.operator("wm.url_open", text="Download Blender (blender.org)", icon='URL')
-                        op.url = "https://www.blender.org/download/"
-                    else:
-                        col_w.label(text="Unsupported Environment (Sandboxed Blender)", icon='ERROR')
-                        col_w.separator()
-                        col_w.label(text="Why: Blender is sandboxed and cannot launch", icon='INFO')
-                        col_w.label(text="     external Python processes.")
-                        col_w.separator()
-                        col_w.label(text="How to fix:")
-                        col_w.label(text="1. Download the standard version of Blender from blender.org.")
-                        col_w.label(text="2. Install and run that standard version of Blender.")
-                        col_w.separator()
-                        op = col_w.operator("wm.url_open", text="Download Blender (blender.org)", icon='URL')
-                        op.url = "https://www.blender.org/download/"
-                elif _dep_check_result == "INVALID_PATH":
-                    status_box.label(text="Status: Python path not found.", icon='ERROR')
-                    status_box.separator()
-                    help_box = status_box.box()
-                    col_h = help_box.column(align=True)
-                    col_h.label(text="Please ensure standard Python is installed:", icon='INFO')
-                    col_h.label(text="- Standard Python (3.10-3.12) is recommended.")
-                    col_h.label(text="- Run the installer and check 'Add python.exe to PATH'.")
-                    col_h.separator()
-                    op = col_h.operator("wm.url_open", text="Download Python (python.org)", icon='URL')
-                    op.url = "https://www.python.org/downloads/"
-                elif _dep_check_result == "NOT_FUNCTIONAL":
-                    status_box.label(text="Status: Python is not functional.", icon='ERROR')
-                    status_box.separator()
-                    help_box = status_box.box()
-                    col_h = help_box.column(align=True)
-                    col_h.label(text="Python installation is broken or restricted.", icon='ERROR')
-                    col_h.label(text="Please reinstall standard Python from python.org:")
-                    col_h.separator()
-                    op = col_h.operator("wm.url_open", text="Download Python (python.org)", icon='URL')
-                    op.url = "https://www.python.org/downloads/"
-                else: # "MISSING" or None
-                    status_box.label(text="Status: AI Packages Missing (approx. 150MB)", icon='QUESTION')
-                    status_box.operator("autosolve.install_deps", text="Install AI Packages", icon='IMPORT')
-            else:
-                status_box.label(text="Status: Python path not specified", icon='QUESTION')
-                status_box.label(text="Click 'Auto-Detect' above to locate Python.", icon='INFO')
-                status_box.separator()
-                
-                help_box = status_box.box()
-                col_h = help_box.column(align=True)
-                col_h.label(text="How to set up Local AI:", icon='HELP')
-                col_h.label(text="- Standard Python (3.10-3.12) must be installed on your PC.")
-                col_h.label(text="- Click 'Auto-Detect' to scan common paths automatically.")
-                col_h.label(text="- If not found, download and install standard Python.")
-                col_h.label(text="  (Make sure to check 'Add python.exe to PATH' in installer)")
-                col_h.separator()
-                op = col_h.operator("wm.url_open", text="Download Python (python.org)", icon='URL')
-                op.url = "https://www.python.org/downloads/"
-                
-        if state == 'FAILED':
-            status_box.separator()
-            status_box.label(text="Last Installation Failed", icon='ERROR')
-            if progress_msg:
-                status_box.label(text=f"Info: {progress_msg}")
-            status_box.operator("autosolve.install_deps", text="Retry Installation", icon='IMPORT')
-            
-        # 3. Active Backends
-        backends_active = worker_connected or (settings.external_python_path and _dep_check_result == "READY")
-        backend_box = ai_box.box()
-        backend_box.label(text="Active Backends:", icon='PREFERENCES')
-        col_b = backend_box.column(align=True)
-        col_b.active = bool(backends_active)
-        col_b.prop(settings, "tracking_backend", text="Tracking")
-        col_b.prop(settings, "masking_backend", text="Masking")
-        col_b.prop(settings, "solving_backend", text="Solving")
-        
-        if not backends_active:
-            info_row = backend_box.row()
-            info_row.label(text="Verify Python/packages above to activate backends.", icon='INFO')
-            
-        # Image sequence warning
-        clip = context.edit_movieclip
-        if clip and clip.source == 'SEQUENCE':
-            if settings.tracking_backend == 'COTRACKER' or settings.masking_backend == 'SAM2':
-                warn_box = ai_box.box()
-                warn_box.alert = True
-                col_warn = warn_box.column(align=True)
-                col_warn.label(text="Image Sequence Warning", icon='ERROR')
-                col_warn.label(text="AI tracking/masking backends only support movie files.")
-                col_warn.label(text="Please use Native tracking or transcode clip.")
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -494,7 +256,7 @@ class AUTOSOLVE_PT_phase1_tracking(Panel):
                 outer_box.separator()
                 outer_box.label(text="Or start fresh:", icon='INFO')
                 row = outer_box.row()
-                row.operator("autosolve.run_solve", text="Auto-Track", icon='TRACKING')
+                row.operator("autosolve.core_track_solve", text="Auto-Track & Solve", icon='TRACKING')
             else:
                 # Fresh clip - full auto workflow
                 outer_box.label(text="One-click camera tracking", icon='LIGHT')
@@ -502,13 +264,11 @@ class AUTOSOLVE_PT_phase1_tracking(Panel):
                 
                 row = outer_box.row()
                 row.scale_y = 2.0
-                row.operator("autosolve.run_solve", text="Auto-Track & Solve", icon='PLAY')
+                row.operator("autosolve.core_track_solve", text="Auto-Track & Solve", icon='PLAY')
             
-            outer_box.separator()
-            
-            # Settings
-            outer_box.label(text="Settings:", icon='PREFERENCES')
-            _draw_tracking_settings(outer_box, settings, context)
+            if not settings.is_solving:
+                outer_box.separator()
+                _draw_classic_pipeline(outer_box, settings, context)
         
         else:
             # ══════════════════════════════════════════════
@@ -528,12 +288,13 @@ class AUTOSOLVE_PT_phase1_tracking(Panel):
             
             # Redo section
             outer_box.label(text="Not satisfied?", icon='LOOP_BACK')
-            _draw_tracking_settings(outer_box, settings, context)
-            
             row = outer_box.row(align=True)
             row.scale_y = 1.4
             row.operator("clip.solve_camera", text="Solve Camera", icon='PLAY')
-            row.operator("autosolve.run_solve", text="Re-Track", icon='FILE_REFRESH')
+            row.operator("autosolve.core_track_solve", text="Re-Track", icon='FILE_REFRESH')
+            
+            outer_box.separator()
+            _draw_classic_pipeline(outer_box, settings, context)
 
 
 class AUTOSOLVE_PT_region_tools(Panel):

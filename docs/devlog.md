@@ -85,7 +85,7 @@ All developer-side training and preprocessing pipelines inside the `ml/` directo
     * Added Gaussian noise ($\sigma=0.01$) to continuous features as a data regularizer.
   * **Numpy Parameter Folding**: Developed folding math inside the exporters to collapse BatchNorm parameters directly into linear layer weights and biases, allowing the addon's numpy inference engine to run the upgraded PyTorch models with zero overhead.
   * **Algorithmic Enhancements**: Upgraded `track_healer.py` to Cubic Hermite Spline interpolation for smooth velocity-preserving track gap filling. Added relative adaptive velocity spike thresholds in `validation.py` to support fast camera pans.
-  * **Verification Suite**: Created [test_smart_tracker.py](file:///c:/Users/usama/OneDrive/Desktop/AutoSolve/scratch/test_smart_tracker.py) with mocked Blender namespaces to verify mixin binding and neural engine prediction correctness. All tests compile and execute successfully.
+  * **Verification Suite**: Created `scratch/test_smart_tracker.py` (removed in 0.3) with mocked Blender namespaces to verify mixin binding and neural engine prediction correctness. All tests compile and execute successfully.
 
 ---
 

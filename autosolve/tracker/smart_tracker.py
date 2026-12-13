@@ -449,49 +449,6 @@ class SmartTracker(
         except Exception:
             pass
 
-    def import_external_trajectories(self, trajectories, clip_meta):
-        """
-        Import CoTracker trajectories as native Blender tracking markers.
-        """
-        # Clear non-locked tracks to start fresh
-        any_selected = False
-        for track in self.tracking.tracks:
-            if hasattr(track, 'lock') and track.lock:
-                track.select = False
-            else:
-                track.select = True
-                any_selected = True
-        if any_selected:
-            try:
-                self._run_ops(bpy.ops.clip.delete_track)
-            except Exception as e:
-                print(f"AutoSolve: Error clearing tracks before import: {e}")
-            
-        print(f"AutoSolve: Importing {len(trajectories)} external trajectories...")
-        
-        for idx, traj in enumerate(trajectories):
-            if not traj:
-                continue
-            
-            # Create a new track
-            track = self.tracking.tracks.new(name=f"AI_Track_{idx:03d}")
-            track.lock = False
-            
-            # Add markers for each frame in the trajectory
-            for f_idx, (nx, ny) in enumerate(traj):
-                clip_frame = f_idx + 1
-                
-                # Check bounds
-                if clip_frame < 1 or clip_frame > self.clip.frame_duration:
-                    continue
-                    
-                # Create marker
-                marker = track.markers.new(frame=clip_frame)
-                marker.co = (nx, 1.0 - ny)
-                # Keep it active
-                marker.mute = False
-
-
     def count_active_tracks(self, frame: int) -> int:
         """Count tracks active at frame."""
         count = 0

@@ -12,8 +12,8 @@ tracking system. It replaces Blender's manual tracking workflow with a single
 bl_info = {
     "name": "Auto-Track & Solve",
     "author": "Usama Bin Shahid",
-    "version": (0, 2, 0),
-    "blender": (4, 2, 0),
+    "version": (0, 3, 0),
+    "blender": (5, 2, 0),
     "location": "Clip Editor > Sidebar > AutoSolve",
     "description": "One-click automated camera tracking for Blender",
     "category": "Motion Tracking",

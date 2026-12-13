@@ -80,7 +80,7 @@ AutoSolve implements three lightweight local networks trained to automate heuris
 
 ### Data Collection & Training
 1. **Telemetry-Free Collection:** Developers use `ml/collect_data.py` to run headless simulation tracks inside Blender, saving telemetry data (trajectories, presets, solve errors, and gap statistics) into structured JSON files defined by `ml/schema.py`.
-2. **Training Notebook:** The PyTorch pipeline ([AutoSolve_Training.ipynb](file:///c:/Users/usama/OneDrive/Desktop/AutoSolve/ml/AutoSolve_Training.ipynb)) trains the networks with `AdamW` regularization, learning rate scheduling (`CosineAnnealingLR`), and validation splits grouped by Clip ID to prevent data leakage.
+2. **Training Notebook:** The PyTorch pipeline (`ml/AutoSolve_Training.ipynb` (moved out of this repo in 0.3)) trains the networks with `AdamW` regularization, learning rate scheduling (`CosineAnnealingLR`), and validation splits grouped by Clip ID to prevent data leakage.
 3. **Export to ONNX:** The trained PyTorch modules are exported to `.onnx` and JSON weights format.
 
 ### BatchNorm Parameter Folding

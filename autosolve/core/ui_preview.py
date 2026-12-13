@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""'Track & Solve (Core preview)': one click on the new pipeline.
+"""'Auto-Track & Solve': one click on the Core pipeline, the main button since 0.3.
 
 Dense tracking runs in a worker thread on raw frames (no bpy calls there), so the
 UI stays responsive. Writing tracks and solving happen on the main thread.
@@ -10,6 +10,11 @@ import bpy
 from bpy.types import Operator, Panel
 
 _job = {}
+
+
+def _settings(context):
+    """The add-on's scene settings, or None when only this module is registered (tests)."""
+    return getattr(context.scene, "autosolve", None)
 
 
 def _track_worker(path, is_seq, state):
@@ -30,14 +35,17 @@ def _track_worker(path, is_seq, state):
 
 class AUTOSOLVE_OT_core_track_solve(Operator):
     bl_idname = "autosolve.core_track_solve"
-    bl_label = "Track & Solve (Core preview)"
+    bl_label = "Auto-Track & Solve"
     bl_description = ("Dense feature tracking with rigid-scene filtering, then Blender's solver "
                       "with automatic pruning and lens refinement. Replaces this clip's tracks")
     bl_options = {"REGISTER", "UNDO"}
 
     @classmethod
     def poll(cls, context):
-        return getattr(context, "edit_movieclip", None) is not None and not _job.get("running")
+        if getattr(context, "edit_movieclip", None) is None or _job.get("running"):
+            return False
+        settings = _settings(context)
+        return not (settings and settings.is_solving)
 
     def execute(self, context):
         try:
@@ -59,6 +67,11 @@ class AUTOSOLVE_OT_core_track_solve(Operator):
         self.timer = wm.event_timer_add(0.25, window=context.window)
         wm.progress_begin(0, 100)
         wm.modal_handler_add(self)
+        settings = _settings(context)
+        if settings:
+            settings.is_solving = True
+            settings.solve_progress = 0.0
+            settings.solve_status = state["message"]
         return {"RUNNING_MODAL"}
 
     def modal(self, context, event):
@@ -71,6 +84,12 @@ class AUTOSOLVE_OT_core_track_solve(Operator):
             return {"PASS_THROUGH"}
         context.window_manager.progress_update(int(state["progress"] * 80))
         context.workspace.status_text_set(f"AutoSolve: {state['message']}")
+        settings = _settings(context)
+        if settings:
+            settings.solve_progress = state["progress"] * 0.8
+            settings.solve_status = state["message"]
+            if context.area:
+                context.area.tag_redraw()
         if self.thread.is_alive():
             return {"RUNNING_MODAL"}
         self._end(context)
@@ -91,6 +110,11 @@ class AUTOSOLVE_OT_core_track_solve(Operator):
                 bpy.ops.clip.delete_track(confirm=False)
         n = tracks.write_to_clip(ts, clip, prefix="AS")
         rep = solve.auto_solve(clip)
+        settings = _settings(context)
+        if settings:
+            settings.has_solve = bool(rep["valid"])
+            settings.solve_error = rep["error"] if rep["valid"] else 0.0
+            settings.point_count = rep.get("tracks_used", 0) if rep["valid"] else 0
         if rep["valid"]:
             self.report({"INFO"}, f"Solved: {rep['error']:.2f} px from {rep['tracks_used']} of {n} tracks, "
                                   f"focal {clip.tracking.camera.focal_length:.1f} mm")
@@ -105,22 +129,15 @@ class AUTOSOLVE_OT_core_track_solve(Operator):
         wm.progress_end()
         context.workspace.status_text_set(None)
         _job["running"] = False
+        settings = _settings(context)
+        if settings:
+            settings.is_solving = False
+            settings.solve_status = ""
+        if context.area:
+            context.area.tag_redraw()
 
 
-class AUTOSOLVE_PT_core_preview(Panel):
-    bl_space_type = "CLIP_EDITOR"
-    bl_region_type = "TOOLS"
-    bl_category = "AutoSolve"
-    bl_label = "Core Preview"
-    bl_options = {"DEFAULT_CLOSED"}
-
-    def draw(self, context):
-        col = self.layout.column()
-        col.label(text="New pipeline (experimental)")
-        col.operator(AUTOSOLVE_OT_core_track_solve.bl_idname, icon="TRACKING")
-
-
-classes = (AUTOSOLVE_OT_core_track_solve, AUTOSOLVE_PT_core_preview)
+classes = (AUTOSOLVE_OT_core_track_solve,)
 
 
 def register():

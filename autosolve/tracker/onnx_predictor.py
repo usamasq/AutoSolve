@@ -5,15 +5,15 @@
 OnnxPredictor — Neural net inference using ONNX Runtime inside Blender.
 
 Strategy:
-  1. Try to import onnxruntime (present from bundled wheels, or installed fallback)
+  1. Try to import onnxruntime (present from the bundled wheels)
   2. Fall back gracefully to the existing numpy JSON-weight forward pass
   3. Cache InferenceSession so loading only happens once per Blender session
 
 Models bundled in autosolve/tracker/models/:
-  - settings_model.onnx   → maps (29 clip features) → expected reward [0,1]
   - track_predictor.onnx  → maps (15 track features) → survival prob [0,1]
+  - patch_rigidity.onnx   → maps (32x32 patch) → rigidity score [0,1]
 
-Both are exported from the PyTorch checkpoints via ml/export_onnx.py.
+Both are parked: they stay only if the benchmark shows a gain.
 """
 
 import os
@@ -36,10 +36,8 @@ except ImportError:
 _MODELS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "models")
 
 PATCH_MODEL_ONNX    = os.path.join(_MODELS_DIR, "patch_rigidity.onnx")
-SETTINGS_MODEL_ONNX = os.path.join(_MODELS_DIR, "settings_model.onnx")
 TRACK_MODEL_ONNX    = os.path.join(_MODELS_DIR, "track_predictor.onnx")
 PATCH_META_JSON     = os.path.join(_MODELS_DIR, "patch_rigidity_meta.json")
-SETTINGS_META_JSON  = os.path.join(_MODELS_DIR, "settings_model_meta.json")
 TRACK_META_JSON     = os.path.join(_MODELS_DIR, "track_predictor_meta.json")
 
 
@@ -162,13 +160,11 @@ class OnnxPredictor:
 
     def __init__(self):
         self._track_session    = _OnnxSession(TRACK_MODEL_ONNX,    TRACK_META_JSON)
-        self._settings_session = _OnnxSession(SETTINGS_MODEL_ONNX, SETTINGS_META_JSON)
         self._patch_session    = _OnnxSession(PATCH_MODEL_ONNX,    PATCH_META_JSON)
 
         if _ONNX_AVAILABLE:
             print(f"AutoSolve OnnxPredictor: onnxruntime {ort.__version__} ready. "
                   f"Track={self._track_session.available}, "
-                  f"Settings={self._settings_session.available}, "
                   f"Patch={self._patch_session.available}")
         else:
             print("AutoSolve OnnxPredictor: onnxruntime not installed — using numpy fallback")
@@ -202,10 +198,6 @@ class OnnxPredictor:
         if self._track_session.available:
             return self._track_session.input_dim
         return 15
-
-    @property
-    def settings_model_available(self) -> bool:
-        return self._settings_session.available
 
     @property
     def patch_model_available(self) -> bool:
@@ -256,57 +248,6 @@ class OnnxPredictor:
             print(f"AutoSolve OnnxPredictor: track inference failed: {e}")
             return None
 
-    def predict_expected_reward(self, clip_features: np.ndarray) -> Optional[float]:
-        """
-        Predict expected tracking reward from clip+settings feature vector.
-
-        Args:
-            clip_features: (29,) float32 vector of clip and settings features
-
-        Returns:
-            float reward in [0, 1], or None if model unavailable.
-        """
-        if not self._settings_session.available:
-            return None
-        try:
-            x = clip_features.reshape(1, -1).astype(np.float32)
-            result = self._settings_session.run(x)
-            return float(np.clip(result[0], 0.0, 1.0))
-        except Exception as e:
-            print(f"AutoSolve OnnxPredictor: settings inference failed: {e}")
-            return None
-
-    def rank_settings_candidates(
-        self,
-        candidates: list,          # list of (settings_dict)
-        feature_fn,                # callable: settings_dict → np.ndarray (29,)
-    ) -> list:
-        """
-        Given a list of candidate settings dicts, score each with the ONNX
-        model and return them sorted by predicted reward (best first).
-
-        If the ONNX model is unavailable, returns candidates unchanged.
-
-        Args:
-            candidates:  List of settings dicts to rank
-            feature_fn:  Function that converts a settings dict → feature vector
-
-        Returns:
-            Sorted list of (reward_score, settings_dict) tuples, best first.
-        """
-        if not self._settings_session.available or not candidates:
-            return [(0.5, c) for c in candidates]
-
-        try:
-            features = np.stack([feature_fn(c) for c in candidates], axis=0)
-            rewards  = self._settings_session.run(features)
-            ranked   = sorted(zip(rewards.tolist(), candidates),
-                               key=lambda x: x[0], reverse=True)
-            return ranked
-        except Exception as e:
-            print(f"AutoSolve OnnxPredictor: ranking failed: {e}")
-            return [(0.5, c) for c in candidates]
-
 
 # ═══════════════════════════════════════════════════════════════════════════
 # ONNX INSTALLATION HELPERS
@@ -324,48 +265,3 @@ def get_onnx_version() -> Optional[str]:
     return None
 
 
-def install_onnx_runtime(progress_callback=None) -> bool:
-    """
-    Silently install onnxruntime into Blender's Python using pip.
-
-    Args:
-        progress_callback: Optional callable(message: str) for UI feedback
-
-    Returns:
-        True if installation succeeded, False otherwise.
-    """
-    import subprocess
-    import sys
-
-    def _log(msg):
-        print(f"AutoSolve Neural Engine: {msg}")
-        if progress_callback:
-            progress_callback(msg)
-
-    _log("Installing onnxruntime (this is a one-time ~6MB download)...")
-
-    try:
-        result = subprocess.run(
-            [sys.executable, "-m", "pip", "install",
-             "onnxruntime>=1.16.0",
-             "--quiet", "--no-warn-script-location"],
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-
-        if result.returncode == 0:
-            _log("onnxruntime installed successfully!")
-            # Force a reimport attempt
-            OnnxPredictor.reset_instance()
-            return True
-        else:
-            _log(f"pip install failed: {result.stderr[:500]}")
-            return False
-
-    except subprocess.TimeoutExpired:
-        _log("Installation timed out after 120s. Check your internet connection.")
-        return False
-    except Exception as e:
-        _log(f"Installation error: {e}")
-        return False
