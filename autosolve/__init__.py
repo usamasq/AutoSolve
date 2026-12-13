@@ -16,6 +16,7 @@ try:
     from . import properties
     from . import operators
     from . import ui
+    from .core import ui_preview
     HAS_BPY = True
 except ImportError:
     HAS_BPY = False
@@ -26,6 +27,7 @@ if HAS_BPY:
         properties,
         operators,
         ui,
+        ui_preview,
     )
 
 

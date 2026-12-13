@@ -16,3 +16,4 @@ __pycache__/
 /scratch/
 /AutoSolve.zip
 /autosolve_addon.zip
+wheels/opencv_*

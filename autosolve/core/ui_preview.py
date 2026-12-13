@@ -1,0 +1,133 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""'Track & Solve (Core preview)': one click on the new pipeline.
+
+Dense tracking runs in a worker thread on raw frames (no bpy calls there), so the
+UI stays responsive. Writing tracks and solving happen on the main thread.
+The same structure will host the AI backend: only the tracker call changes.
+"""
+import threading
+import bpy
+from bpy.types import Operator, Panel
+
+_job = {}
+
+
+def _track_worker(path, is_seq, state):
+    try:
+        from .frames import FrameReader
+        from .backends import lk
+        from . import filters
+        def progress(p, msg):
+            state["progress"], state["message"] = p, msg
+        reader = FrameReader(path, is_sequence=is_seq)
+        ts = lk.track(reader, progress=progress)
+        state["message"] = "Rejecting tracks that don't fit a rigid scene..."
+        ts = filters.best_tracks(filters.epipolar_filter(ts), max_tracks=160)
+        state["result"] = ts
+    except Exception as e:  # reported on the main thread
+        state["error"] = f"{type(e).__name__}: {e}"
+
+
+class AUTOSOLVE_OT_core_track_solve(Operator):
+    bl_idname = "autosolve.core_track_solve"
+    bl_label = "Track & Solve (Core preview)"
+    bl_description = ("Dense feature tracking with rigid-scene filtering, then Blender's solver "
+                      "with automatic pruning and lens refinement. Replaces this clip's tracks")
+    bl_options = {"REGISTER", "UNDO"}
+
+    @classmethod
+    def poll(cls, context):
+        return getattr(context, "edit_movieclip", None) is not None and not _job.get("running")
+
+    def execute(self, context):
+        try:
+            import cv2  # noqa: F401
+        except ImportError:
+            self.report({"ERROR"}, "OpenCV wheel missing: reinstall AutoSolve from the platform zip")
+            return {"CANCELLED"}
+        clip = context.edit_movieclip
+        if clip.frame_duration < 10:
+            self.report({"ERROR"}, "Clip needs at least 10 frames")
+            return {"CANCELLED"}
+        self.clip_name = clip.name
+        state = {"progress": 0.0, "message": "Starting..."}
+        _job.clear(); _job.update(running=True, state=state)
+        path = bpy.path.abspath(clip.filepath)
+        self.thread = threading.Thread(target=_track_worker, args=(path, clip.source == "SEQUENCE", state), daemon=True)
+        self.thread.start()
+        wm = context.window_manager
+        self.timer = wm.event_timer_add(0.25, window=context.window)
+        wm.progress_begin(0, 100)
+        wm.modal_handler_add(self)
+        return {"RUNNING_MODAL"}
+
+    def modal(self, context, event):
+        state = _job["state"]
+        if event.type == "ESC":
+            self._end(context)
+            self.report({"WARNING"}, "Cancelled; the clip was not changed")
+            return {"CANCELLED"}
+        if event.type != "TIMER":
+            return {"PASS_THROUGH"}
+        context.window_manager.progress_update(int(state["progress"] * 80))
+        context.workspace.status_text_set(f"AutoSolve: {state['message']}")
+        if self.thread.is_alive():
+            return {"RUNNING_MODAL"}
+        self._end(context)
+        if "error" in state:
+            self.report({"ERROR"}, f"Tracking failed: {state['error']}")
+            return {"CANCELLED"}
+        return self._finish(context, state["result"])
+
+    def _finish(self, context, ts):
+        from . import tracks, solve
+        from .blender_ctx import clip_editor
+        clip = bpy.data.movieclips[self.clip_name]
+        obj = clip.tracking.objects.active
+        for t in obj.tracks:
+            t.select = True
+        if len(obj.tracks):
+            with clip_editor(clip):
+                bpy.ops.clip.delete_track(confirm=False)
+        n = tracks.write_to_clip(ts, clip, prefix="AS")
+        rep = solve.auto_solve(clip)
+        if rep["valid"]:
+            self.report({"INFO"}, f"Solved: {rep['error']:.2f} px from {rep['tracks_used']} of {n} tracks, "
+                                  f"focal {clip.tracking.camera.focal_length:.1f} mm")
+        else:
+            self.report({"WARNING"}, f"No reliable solve ({rep.get('reason')}). {rep.get('message', '')} "
+                                     f"{n} tracks were kept for manual work.")
+        return {"FINISHED"}
+
+    def _end(self, context):
+        wm = context.window_manager
+        wm.event_timer_remove(self.timer)
+        wm.progress_end()
+        context.workspace.status_text_set(None)
+        _job["running"] = False
+
+
+class AUTOSOLVE_PT_core_preview(Panel):
+    bl_space_type = "CLIP_EDITOR"
+    bl_region_type = "TOOLS"
+    bl_category = "AutoSolve"
+    bl_label = "Core Preview"
+    bl_options = {"DEFAULT_CLOSED"}
+
+    def draw(self, context):
+        col = self.layout.column()
+        col.label(text="New pipeline (experimental)")
+        col.operator(AUTOSOLVE_OT_core_track_solve.bl_idname, icon="TRACKING")
+
+
+classes = (AUTOSOLVE_OT_core_track_solve, AUTOSOLVE_PT_core_preview)
+
+
+def register():
+    for c in classes:
+        bpy.utils.register_class(c)
+
+
+def unregister():
+    for c in reversed(classes):
+        bpy.utils.unregister_class(c)
