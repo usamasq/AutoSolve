@@ -20,6 +20,16 @@ later.
   solve fails, errors or you press ESC, your tracks, camera settings and previous
   solve are restored exactly.
 - **ESC cancels** tracking at any point.
+- **Level scenes.** Create 3D Scene finds the floor among the solved points and sets
+  floor and origin from it, in one click with no dialog. Blender's default left the
+  camera tilted 22-27 degrees on the test shots; it now comes out within 0.4-2.4
+  degrees on most.
+- **Scene follows the clip.** Frame range, frame rate (23.976/29.97 exact) and
+  resolution are set from the footage when you track.
+- **Simpler panel.** The lens is optional and out of the way; it's asked for only
+  when a shot can't reveal it. The classic pipeline, its presets, Region Tools and
+  cleanup tools sit in one collapsed fallback section. Step 2 shows the solve: tracks,
+  error, focal length and how it was found.
 - **More footage.** EXR, DPX, Cineon and TGA sequences; clips with frame offsets or
   sequences that don't start at frame 1. Variable frame rate footage is detected and
   refused instead of producing tracks on the wrong frames.
@@ -27,6 +37,8 @@ later.
   own OpenCV and ONNX Runtime. Nothing else to install.
 
 ### Changed
+- Apply Smoothing re-solves with the same safeguards as Auto-Track & Solve and keeps
+  the lens.
 - The 0.2 step-by-step tracker is still available as **Classic pipeline
   (fallback)**.
 - The solver tries the focal length from several starting points, and keeps the

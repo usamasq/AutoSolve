@@ -252,3 +252,20 @@ def auto_solve(clip, target_error=0.5, prune_factor=3.0, min_tracks=24, max_prun
     for name, r in steps:
         log(f"  {name:<22} valid={r['valid']} error={r.get('error')}")
     return report
+
+
+def resolve_current(clip, focal_known=False):
+    """Re-solve after the tracks were edited (smoothing, cleanup), keeping the lens.
+
+    Uses the solver mode of the last solve, and the same guard as auto_solve: if the
+    plain solve lands far worse than the one before it, retry with focal refinement
+    (unless the user gave the lens)."""
+    rec = _camera(clip).reconstruction
+    prev = rec.average_error if rec.is_valid else None
+    tripod = clip.tracking.settings.use_tripod_solver
+    r = _solve(clip, tripod=tripod)
+    if prev and not tripod and not focal_known and (not r["valid"] or r["error"] > prev * 1.25):
+        r2 = _solve(clip, refine_focal=True)
+        if r2["valid"] and (not r["valid"] or r2["error"] < r["error"]):
+            r = r2
+    return r

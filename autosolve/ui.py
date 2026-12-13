@@ -134,7 +134,9 @@ def _find_tracking_camera(context):
     return None
 
 
-def get_quality_rating(error):
+def get_quality_rating(error, height=1080):
+    """Stars for a solve error, judged relative to 1080p (the same scale as the warnings)."""
+    error = error / max(1.0, height / 1080)
     if error <= 0.0:
         return 0, "No Solve"
     if error < 0.5:
@@ -302,17 +304,7 @@ class AUTOSOLVE_PT_phase1_tracking(Panel):
             # COMPLETED
             # ══════════════════════════════════════════════
             
-            clip = context.edit_movieclip
-            recon = clip.tracking.reconstruction
-            num_tracks = len([t for t in clip.tracking.tracks if t.has_bundle])
-            
-            # Summary
-            row = outer_box.row()
-            row.label(text=f"{num_tracks} tracks solved", icon='CHECKMARK')
-            row.label(text=f"{recon.average_error:.2f}px")
-            
-            outer_box.separator()
-            
+            outer_box.label(text="Camera solved", icon='CHECKMARK')
             _draw_result_message(outer_box, context)
             
             row = outer_box.row()
@@ -374,6 +366,12 @@ class AUTOSOLVE_PT_classic(Panel):
         col.label(text="Auto-Track & Solve can't handle.", icon='BLANK1')
         _draw_tracking_settings(layout, settings, context)
         layout.operator("autosolve.run_solve", text="Classic Track & Solve", icon='TRACKING')
+        box = layout.box()
+        box.label(text="Clean Bad Tracks", icon='TRACKING_BACKWARDS')
+        box.prop(settings, "select_error_threshold", text="Threshold", slider=True)
+        row = box.row(align=True)
+        row.operator("autosolve.select_high_error", text="Select", icon='RESTRICT_SELECT_OFF')
+        row.operator("autosolve.resolve", text="Clean & Re-Solve", icon='FILE_REFRESH')
 
 
 class AUTOSOLVE_PT_region_tools(Panel):
@@ -470,7 +468,7 @@ class AUTOSOLVE_PT_phase2_scene(Panel):
                    "ambiguous": "assumed"}.get(settings.report_focal_status, "")
             col2.label(text=f"{settings.report_focal_mm:.1f} mm {f'({how})' if how else ''}")
             col1.label(text="Quality:")
-            stars, rating_text = get_quality_rating(settings.report_error)
+            stars, rating_text = get_quality_rating(settings.report_error, clip.size[1])
             col2.label(text=f"{'★' * stars}{'☆' * (5 - stars)} ({rating_text})")
             col1.label(text="Time:")
             col2.label(text=f"{settings.report_total_time:.0f} s")
@@ -510,9 +508,11 @@ class AUTOSOLVE_PT_phase2_scene(Panel):
             # ACTIVE PHASE
             # ══════════════════════════════════════════════
             
-            # Quality indicator
+            # Quality indicator (the Core summary already rates the solve)
             error = recon.average_error
-            if error < 0.5:
+            if settings.report_pipeline == "CORE":
+                pass
+            elif error < 0.5:
                 outer_box.label(text="Excellent quality!", icon='CHECKMARK')
             elif error < 1.0:
                 outer_box.label(text="Good quality", icon='INFO')
@@ -520,11 +520,6 @@ class AUTOSOLVE_PT_phase2_scene(Panel):
                 row = outer_box.row()
                 row.alert = True
                 row.label(text="High error – consider re-tracking", icon='ERROR')
-            
-            outer_box.separator()
-            
-            # Guidance
-            outer_box.label(text="Set up your 3D scene", icon='LIGHT')
             
             outer_box.separator()
             
@@ -538,14 +533,12 @@ class AUTOSOLVE_PT_phase2_scene(Panel):
             # COMPLETED
             # ══════════════════════════════════════════════
             
-            outer_box.label(text="Scene ready!", icon='CHECKMARK')
-            
-            outer_box.separator()
-            
-            # Redo
-            outer_box.label(text="Need changes?", icon='LOOP_BACK')
-            row = outer_box.row()
-            row.operator("autosolve.setup_scene", text="Redo Scene Setup", icon='FILE_REFRESH')
+            outer_box.label(text="Scene ready", icon='CHECKMARK')
+            col = outer_box.column(align=True)
+            col.scale_y = 0.8
+            col.label(text="To pick the floor yourself, select", icon='INFO')
+            col.label(text="3 ground tracks and click again.", icon='BLANK1')
+            outer_box.operator("autosolve.setup_scene", text="Create 3D Scene Again", icon='FILE_REFRESH')
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -555,7 +548,7 @@ class AUTOSOLVE_PT_phase2_scene(Panel):
 class AUTOSOLVE_PT_phase3_refine(Panel):
     """Phase 3: Refinement tools after scene setup."""
     
-    bl_label = "Step 3: Refine"
+    bl_label = "Step 3: Refine (optional)"
     bl_idname = "AUTOSOLVE_PT_phase3_refine"
     bl_space_type = 'CLIP_EDITOR'
     bl_region_type = 'TOOLS'
@@ -577,11 +570,6 @@ class AUTOSOLVE_PT_phase3_refine(Panel):
         # Single outer box for the entire phase
         outer_box = layout.box()
         
-        # Guidance
-        outer_box.label(text="Polish your results", icon='LIGHT')
-        
-        outer_box.separator()
-        
         # Smoothing tools
         outer_box.label(text="Reduce Jitter:", icon='MOD_SMOOTH')
         
@@ -593,28 +581,6 @@ class AUTOSOLVE_PT_phase3_refine(Panel):
         row = outer_box.row(align=True)
         row.scale_y = 1.4
         row.operator("autosolve.smooth_tracks", text="Apply Smoothing", icon='CURVE_PATH')
-        
-        outer_box.separator()
-        
-        # Clean Bad Tracks Section
-        outer_box.label(text="Clean Bad Tracks:", icon='TRACKING_BACKWARDS')
-        col = outer_box.column(align=True)
-        col.prop(settings, "select_error_threshold", text="Threshold", slider=True)
-        
-        row = outer_box.row(align=True)
-        row.scale_y = 1.4
-        row.operator("autosolve.select_high_error", text="Select High Error", icon='RESTRICT_SELECT_OFF')
-        row.operator("autosolve.resolve", text="Clean & Re-Solve", icon='FILE_REFRESH')
-        
-        outer_box.separator()
-        
-        # Restart options
-        outer_box.label(text="Need to restart?", icon='LOOP_BACK')
-        row = outer_box.row(align=True)
-        row.operator("autosolve.core_track_solve", text="Track Again", icon='TRACKING')
-        row.operator("autosolve.setup_scene", text="Redo Scene", icon='SCENE_DATA')
-        
-        
 
 
 # ═══════════════════════════════════════════════════════════════════════════

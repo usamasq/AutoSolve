@@ -765,58 +765,38 @@ class AUTOSOLVE_OT_setup_scene(Operator):
     """Smart scene setup with auto floor detection."""
     
     bl_idname = "autosolve.setup_scene"
-    bl_label = "Setup Tracking Scene"
-    bl_description = "Initialize 3D scene: sets up background, creates camera, and orients floor/origin from tracks"
+    bl_label = "Create 3D Scene"
+    bl_description = ("Create the tracked camera, footage background and a level floor, found "
+                      "automatically. To choose the floor yourself, select 3 tracks on the ground first")
     bl_options = {'REGISTER', 'UNDO'}
-    
-    # Floor setup mode
-    floor_mode: bpy.props.EnumProperty(
-        name="Floor Detection",
-        items=[
-            ('AUTO', "Auto-detect", "Let AutoSolve find floor tracks automatically"),
-            ('MANUAL', "I'll select tracks", "Close this and select 3+ floor tracks first"),
-        ],
-        default='AUTO',
-    )
     
     @classmethod
     def poll(cls, context):
-        # Safe access to edit_movieclip
         clip = getattr(context, "edit_movieclip", None)
         if clip is None:
             return False
         return clip.tracking.reconstruction.is_valid
     
-    def invoke(self, context, event):
+    def execute(self, context):
         clip = context.edit_movieclip
-        tracking = clip.tracking
-        
-        # Count selected tracks with bundles
-        selected_with_bundle = [t for t in tracking.tracks 
-                                if t.select and t.has_bundle]
-        
-        # If 3+ tracks selected, use them directly (skip popup)
-        if len(selected_with_bundle) >= 3:
-            return self._setup_with_floor(context, selected_with_bundle)
-        
-        # Otherwise show popup dialog
-        return context.window_manager.invoke_props_dialog(self, width=320)
-    
-    def draw(self, context):
-        layout = self.layout
-        
-        # Clear header
-        box = layout.box()
-        box.label(text="How should the floor be set?", icon='ORIENTATION_NORMAL')
-        
-        # Radio buttons with descriptions
-        col = layout.column(align=True)
-        col.prop(self, "floor_mode", expand=True)
-        
-        # Hint
-        layout.separator()
-        if self.floor_mode == 'MANUAL':
-            layout.label(text="Tip: Select 3 tracks on a flat surface", icon='INFO')
+        selected = [t for t in clip.tracking.tracks if t.select and t.has_bundle]
+        # 3+ selected tracks: the user chose the floor. Otherwise find it.
+        if len(selected) >= 3:
+            return self._setup_with_floor(context, selected)
+        self._configure_scene_dimensions(context, clip)
+        from .core import floor
+        try:
+            n = floor.auto_floor(clip)
+            bpy.ops.clip.setup_tracking_scene()
+        except Exception as e:
+            self.report({'ERROR'}, f"Setup failed: {e}")
+            return {'CANCELLED'}
+        if n:
+            self.report({'INFO'}, f"Scene created; floor found from {n} tracks")
+        else:
+            self.report({'WARNING'}, "Scene created, but no floor was found. To level it, select 3 "
+                                     "tracks on the ground and click Create 3D Scene again")
+        return {'FINISHED'}
     
     def _configure_scene_dimensions(self, context, clip):
         if not clip:
@@ -833,24 +813,6 @@ class AUTOSOLVE_OT_setup_scene(Operator):
         except Exception as e:
             print(f"AutoSolve: Failed to configure scene dimensions: {e}")
 
-    def execute(self, context):
-        if self.floor_mode == 'MANUAL':
-            # User wants to select tracks manually - just cancel
-            self.report({'INFO'}, "Select 3+ floor tracks, then click Setup again")
-            return {'CANCELLED'}
-        
-        clip = context.edit_movieclip
-        self._configure_scene_dimensions(context, clip)
-        
-        # Auto mode - use standard Blender setup (robust and proven)
-        try:
-            bpy.ops.clip.setup_tracking_scene()
-            self.report({'INFO'}, "Scene set up successfully")
-            return {'FINISHED'}
-        except Exception as e:
-            self.report({'ERROR'}, f"Setup failed: {str(e)}")
-            return {'CANCELLED'}
-    
     def _setup_with_floor(self, context, floor_tracks):
         """Setup scene with floor alignment using given tracks."""
         clip = context.edit_movieclip
@@ -972,8 +934,9 @@ class AUTOSOLVE_OT_smooth_tracks(Operator):
             # ═══════════════════════════════════════════════════════════════
             # 4. Auto-Solve Camera
             # ═══════════════════════════════════════════════════════════════
+            from .core import solve as core_solve
             try:
-                bpy.ops.clip.solve_camera()
+                core_solve.resolve_current(clip, focal_known=settings.focal_known)
             except Exception as e:
                 self.report({'ERROR'}, f"Camera solve failed: {e}")
                 return {'CANCELLED'}

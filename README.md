@@ -82,8 +82,10 @@ Editor's sidebar (press N) and open your footage.
 2. Read the result. A plain result is ready to use. A warning says what to check: a
    lens the shot couldn't reveal (enter it right there and track again), or a high
    error from moving objects.
-3. **Create 3D Scene** sets up the camera, background and ground plane in one click.
-4. Refine: smoothing, removing high-error tracks, tracking again.
+3. **Create 3D Scene** sets up the camera and footage background and finds the floor
+   itself, so the scene comes out level. To choose the floor yourself, select 3 tracks
+   on the ground first.
+4. Optional: **Apply Smoothing** to reduce jitter. It keeps the lens and the floor.
 
 You don't need to know your lens; AutoSolve finds it. If you do know it, set it under
 **Lens (optional)** before tracking.
@@ -142,6 +144,7 @@ autosolve/
 │   ├── tracks.py            # Writes tracks to the clip
 │   ├── solve.py             # Focal search, solve, pruning, lens refinement, checks
 │   ├── snapshot.py          # Saves and restores the user's tracks and camera
+│   ├── floor.py             # Finds the ground plane for Create 3D Scene
 │   └── ui_preview.py        # The Auto-Track & Solve operator
 └── tracker/             # Classic tracking engine (fallback pipeline)
 
