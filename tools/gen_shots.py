@@ -247,9 +247,14 @@ def encode(frames_dir, n, out_mp4, bitrate):
         r.ffmpeg.video_bitrate = bitrate; r.ffmpeg.minrate = 0; r.ffmpeg.maxrate = bitrate * 2
     else:
         r.ffmpeg.constant_rate_factor = "PERC_LOSSLESS"
-    r.use_sequencer = True; r.filepath = out_mp4
+    # Absolute path: Blender resolves a relative output path its own way (on Windows the
+    # movie ended up somewhere other than the current directory).
+    out_mp4 = os.path.abspath(out_mp4)
+    r.use_sequencer = True; r.use_file_extension = False; r.filepath = out_mp4
     with bpy.context.temp_override(scene=sc):
         bpy.ops.render.render(animation=True, scene=sc.name)
+    if not os.path.isfile(out_mp4):
+        raise RuntimeError(f"Blender didn't write {out_mp4}")
 
 
 # ── Render ───────────────────────────────────────────────────────────────────
@@ -321,7 +326,7 @@ if __name__ == "__main__":
         for k, v in SHOTS.items():
             print(f"{k:<18} {v}")
         sys.exit(0)
-    out = args[0] if args else "shots"
+    out = os.path.abspath(args[0] if args else "shots")
     only = args[1:]
     os.makedirs(out, exist_ok=True)
     for name, spec in SHOTS.items():

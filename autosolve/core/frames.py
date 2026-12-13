@@ -138,6 +138,8 @@ class FrameReader:
             self.src_h, self.src_w = img.shape[:2]
             self.total = len(self.files)
         else:
+            if not os.path.isfile(path):
+                raise IOError(f"File not found: {path}")
             cap = cv2.VideoCapture(path)
             if not cap.isOpened():
                 raise IOError(f"Can't open {os.path.basename(path)}: codec not supported by OpenCV")
