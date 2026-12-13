@@ -6,6 +6,7 @@ UI stays responsive. Writing tracks and solving happen on the main thread.
 The same structure will host the AI backend: only the tracker call changes.
 """
 import threading
+import time
 import bpy
 from bpy.types import Operator, Panel
 
@@ -15,6 +16,29 @@ _job = {}
 def _settings(context):
     """The add-on's scene settings, or None when only this module is registered (tests)."""
     return getattr(context.scene, "autosolve", None)
+
+
+def _sync_scene_to_clip(scene, clip):
+    """Match the scene to the footage, so nobody has to set frame range, frame rate or
+    resolution by hand. Rational rates (23.976, 29.97, 59.94) stay exact."""
+    scene.frame_start = clip.frame_start
+    scene.frame_end = clip.frame_start + clip.frame_duration - 1
+    if clip.fps > 0:
+        for nominal in (24, 30, 60, 120):
+            if abs(clip.fps - nominal * 1000 / 1001) < 0.01:
+                scene.render.fps, scene.render.fps_base = nominal * 1000, 1001.0
+                break
+        else:
+            if abs(clip.fps - round(clip.fps)) < 0.001:
+                scene.render.fps, scene.render.fps_base = round(clip.fps), 1.0
+            else:
+                scene.render.fps, scene.render.fps_base = round(clip.fps * 1000), 1000.0
+    if clip.size[0] > 0:
+        scene.render.resolution_x, scene.render.resolution_y = clip.size
+        scene.render.resolution_percentage = 100
+        scene.render.pixel_aspect_x = clip.tracking.camera.pixel_aspect  # anamorphic footage
+        scene.render.pixel_aspect_y = 1.0
+    scene.active_clip = clip
 
 
 class Cancelled(Exception):
@@ -86,6 +110,8 @@ class AUTOSOLVE_OT_core_track_solve(Operator):
             return {"CANCELLED"}
         self.clip_name = clip.name
         self.expected = (reader.start, reader.count)  # the clip frames the footage covers
+        self.t0 = time.time()
+        _sync_scene_to_clip(context.scene, clip)
         state = {"progress": 0.0, "message": "Starting..."}
         _job.clear(); _job.update(running=True, state=state)
         self.thread = threading.Thread(target=_track_worker, args=(reader, state), daemon=True)
@@ -164,10 +190,9 @@ class AUTOSOLVE_OT_core_track_solve(Operator):
                        "the camera may drift. Moving objects, reflections or a wrong focal length are "
                        "the usual causes. ")
         if rep["valid"] and rep.get("focal") == "ambiguous":
-            warning += (f"This camera move can't measure the focal length, so "
-                       f"{clip.tracking.camera.focal_length:.1f} mm was assumed. If inserted objects look "
-                       "wrong, enter the real focal length and sensor width, tick 'I know the focal "
-                       "length' and solve again.")
+            warning += (f"This camera move can't reveal the lens, so "
+                       f"{clip.tracking.camera.focal_length:.0f} mm was assumed. If 3D objects look "
+                       "wrong in the shot, enter your lens below and track again.")
         elif not rep["valid"]:
             warning = rep.get("message", "") or "No reliable solve."
         settings = _settings(context)
@@ -176,6 +201,13 @@ class AUTOSOLVE_OT_core_track_solve(Operator):
             settings.solve_error = rep["error"] if rep["valid"] else 0.0
             settings.point_count = rep.get("tracks_used", 0) if rep["valid"] else 0
             settings.solve_warning = warning
+            settings.report_pipeline = "CORE"
+            settings.report_bundles = rep.get("tracks_used", 0) if rep["valid"] else 0
+            settings.report_after_cleanup = n
+            settings.report_error = rep["error"] if rep["valid"] else 0.0
+            settings.report_focal_mm = clip.tracking.camera.focal_length
+            settings.report_focal_status = rep.get("focal", "")
+            settings.report_total_time = time.time() - getattr(self, "t0", time.time())
         focal_note = {"measured": " (measured)", "known": " (as entered)",
                       "ambiguous": " (assumed: check it)"}.get(rep.get("focal"), "")
         if rep["valid"]:

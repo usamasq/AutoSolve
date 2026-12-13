@@ -12,7 +12,7 @@ later.
 - **Focal length.** AutoSolve measures the focal length when the camera move allows
   it. When the shot can't determine it (a straight push-in, a slow slide on a long
   lens, a pure pan), it keeps your value and tells you to check it. New option:
-  **I know the focal length**.
+  **I know the lens** (under Lens, optional).
 - **Honest results.** Solves with too few tracks, too few frames or over 3 px error
   are reported as failures, not as success. Solves over 1 px (at 1080p) carry a
   warning that says what to check.

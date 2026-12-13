@@ -163,13 +163,16 @@ class AUTOSOLVE_PT_main_panel(Panel):
     bl_category = "AutoSolve"
     bl_order = 0
     
-    @classmethod
-    def poll(cls, context):
-        return context.edit_movieclip is not None
-    
     def draw(self, context):
         layout = self.layout
         clip = context.edit_movieclip
+        if clip is None:
+            col = layout.column(align=True)
+            col.label(text="Open your footage to start", icon='INFO')
+            row = layout.row()
+            row.scale_y = 1.6
+            row.operator("clip.open", text="Open Clip", icon='FILEBROWSER')
+            return
         
         # Sync per-clip state when clip changes
         _sync_clip_state_if_changed(context)
@@ -182,20 +185,23 @@ class AUTOSOLVE_PT_main_panel(Panel):
 
 
 
-def _draw_lens(layout, context):
-    """The camera's focal length and sensor width, and whether to trust them."""
-    clip = context.edit_movieclip
+def _draw_result_message(layout, context):
+    """What the last Auto-Track & Solve wants the user to know, with the fix in reach."""
     settings = context.scene.autosolve
-    cam = clip.tracking.camera
+    if not settings.solve_warning:
+        return
     box = layout.box()
-    row = box.row(align=True)
-    row.prop(cam, "focal_length", text="Focal")
-    row.prop(cam, "sensor_width", text="Sensor")
-    box.prop(settings, "focal_known", text="I know the focal length")
-    if settings.solve_warning:
-        col = box.column(align=True)
-        for i, line in enumerate(_wrap(settings.solve_warning, 42)):
-            col.label(text=line, icon='ERROR' if i == 0 else 'BLANK1')
+    col = box.column(align=True)
+    col.alert = not settings.has_solve
+    for i, line in enumerate(_wrap(settings.solve_warning, 40)):
+        col.label(text=line, icon='ERROR' if i == 0 else 'BLANK1')
+    if settings.has_solve and settings.report_focal_status == "ambiguous":
+        # Only ask for the lens when the shot couldn't measure it.
+        cam = context.edit_movieclip.tracking.camera
+        row = box.row(align=True)
+        row.prop(cam, "focal_length", text="Focal")
+        row.prop(cam, "sensor_width", text="Sensor")
+        box.prop(settings, "focal_known", text="Use this lens")
 
 
 def _wrap(text, width):
@@ -206,14 +212,6 @@ def _wrap(text, width):
         else:
             cur = f"{cur} {w}".strip()
     return lines + ([cur] if cur else [])
-
-def _draw_classic_pipeline(layout, settings, context):
-    """The pre-0.3 pipeline, kept as a fallback until the benchmark retires it."""
-    box = layout.box()
-    box.label(text="Classic pipeline (fallback)", icon='TRACKING')
-    _draw_tracking_settings(box, settings, context)
-    box.operator("autosolve.run_solve", text="Classic Auto-Track & Solve", icon='TRACKING')
-
 
 def _draw_tracking_settings(layout, settings, context):
     col = layout.column(align=True)
@@ -240,6 +238,10 @@ class AUTOSOLVE_PT_phase1_tracking(Panel):
     bl_region_type = 'TOOLS'
     bl_category = "AutoSolve"
     bl_parent_id = "AUTOSOLVE_PT_main_panel"
+    
+    @classmethod
+    def poll(cls, context):
+        return context.edit_movieclip is not None
     
     def draw_header(self, context):
         phase = get_workflow_phase(context)
@@ -293,9 +295,7 @@ class AUTOSOLVE_PT_phase1_tracking(Panel):
                 row.operator("autosolve.core_track_solve", text="Auto-Track & Solve", icon='PLAY')
             
             if not settings.is_solving:
-                outer_box.separator()
-                _draw_lens(outer_box, context)
-                _draw_classic_pipeline(outer_box, settings, context)
+                _draw_result_message(outer_box, context)
         
         else:
             # ══════════════════════════════════════════════
@@ -313,16 +313,67 @@ class AUTOSOLVE_PT_phase1_tracking(Panel):
             
             outer_box.separator()
             
-            # Redo section
-            outer_box.label(text="Not satisfied?", icon='LOOP_BACK')
-            row = outer_box.row(align=True)
-            row.scale_y = 1.4
-            row.operator("clip.solve_camera", text="Solve Camera", icon='PLAY')
-            row.operator("autosolve.core_track_solve", text="Re-Track", icon='FILE_REFRESH')
+            _draw_result_message(outer_box, context)
             
-            outer_box.separator()
-            _draw_lens(outer_box, context)
-            _draw_classic_pipeline(outer_box, settings, context)
+            row = outer_box.row()
+            row.scale_y = 1.4
+            row.operator("autosolve.core_track_solve", text="Track Again", icon='FILE_REFRESH')
+
+
+class AUTOSOLVE_PT_lens(Panel):
+    """The camera's lens, for when it's known. Most shots don't need it."""
+    
+    bl_label = "Lens (optional)"
+    bl_idname = "AUTOSOLVE_PT_lens"
+    bl_space_type = 'CLIP_EDITOR'
+    bl_region_type = 'TOOLS'
+    bl_category = "AutoSolve"
+    bl_parent_id = "AUTOSOLVE_PT_phase1_tracking"
+    bl_options = {'DEFAULT_CLOSED'}
+    
+    @classmethod
+    def poll(cls, context):
+        return context.edit_movieclip is not None
+    
+    def draw(self, context):
+        layout = self.layout
+        settings = context.scene.autosolve
+        cam = context.edit_movieclip.tracking.camera
+        col = layout.column(align=True)
+        col.scale_y = 0.8
+        col.label(text="AutoSolve finds the lens itself.", icon='INFO')
+        col.label(text="Only set it if you know it.", icon='BLANK1')
+        layout.prop(settings, "focal_known", text="I know the lens")
+        col = layout.column(align=True)
+        col.active = settings.focal_known
+        col.prop(cam, "focal_length", text="Focal Length")
+        col.prop(cam, "sensor_width", text="Sensor Width")
+
+
+class AUTOSOLVE_PT_classic(Panel):
+    """The 0.2 step-by-step tracker, kept as a fallback."""
+    
+    bl_label = "Classic Pipeline (fallback)"
+    bl_idname = "AUTOSOLVE_PT_classic"
+    bl_space_type = 'CLIP_EDITOR'
+    bl_region_type = 'TOOLS'
+    bl_category = "AutoSolve"
+    bl_parent_id = "AUTOSOLVE_PT_phase1_tracking"
+    bl_options = {'DEFAULT_CLOSED'}
+    
+    @classmethod
+    def poll(cls, context):
+        return context.edit_movieclip is not None and not context.scene.autosolve.is_solving
+    
+    def draw(self, context):
+        layout = self.layout
+        settings = context.scene.autosolve
+        col = layout.column(align=True)
+        col.scale_y = 0.8
+        col.label(text="The older tracker, for shots", icon='INFO')
+        col.label(text="Auto-Track & Solve can't handle.", icon='BLANK1')
+        _draw_tracking_settings(layout, settings, context)
+        layout.operator("autosolve.run_solve", text="Classic Track & Solve", icon='TRACKING')
 
 
 class AUTOSOLVE_PT_region_tools(Panel):
@@ -333,7 +384,7 @@ class AUTOSOLVE_PT_region_tools(Panel):
     bl_space_type = 'CLIP_EDITOR'
     bl_region_type = 'TOOLS'
     bl_category = "AutoSolve"
-    bl_parent_id = "AUTOSOLVE_PT_phase1_tracking"
+    bl_parent_id = "AUTOSOLVE_PT_classic"
     bl_options = {'DEFAULT_CLOSED'}
     
     @classmethod
@@ -349,7 +400,7 @@ class AUTOSOLVE_PT_region_tools(Panel):
         # Help text
         col = outer_box.column(align=True)
         col.scale_y = 0.8
-        col.label(text="Highlight focus areas", icon='INFO')
+        col.label(text="Guide the classic tracker", icon='INFO')
         
         outer_box.separator()
         
@@ -404,7 +455,27 @@ class AUTOSOLVE_PT_phase2_scene(Panel):
         outer_box = layout.box()
         
         # Solve Report Box
-        if settings.has_solve:
+        if settings.has_solve and settings.report_pipeline == "CORE":
+            report_box = outer_box.box()
+            report_box.label(text="Solve Summary", icon='TEXT')
+            row = report_box.row()
+            col1 = row.column()
+            col2 = row.column()
+            col1.label(text="Tracks:")
+            col2.label(text=f"{settings.report_bundles} of {settings.report_after_cleanup} used")
+            col1.label(text="Error:")
+            col2.label(text=f"{settings.report_error:.2f} px")
+            col1.label(text="Focal length:")
+            how = {"measured": "measured", "known": "as entered",
+                   "ambiguous": "assumed"}.get(settings.report_focal_status, "")
+            col2.label(text=f"{settings.report_focal_mm:.1f} mm {f'({how})' if how else ''}")
+            col1.label(text="Quality:")
+            stars, rating_text = get_quality_rating(settings.report_error)
+            col2.label(text=f"{'★' * stars}{'☆' * (5 - stars)} ({rating_text})")
+            col1.label(text="Time:")
+            col2.label(text=f"{settings.report_total_time:.0f} s")
+            outer_box.separator()
+        elif settings.has_solve and settings.report_markers_detected:
             report_box = outer_box.box()
             report_box.label(text="Solve Summary Report", icon='TEXT')
             
@@ -540,7 +611,7 @@ class AUTOSOLVE_PT_phase3_refine(Panel):
         # Restart options
         outer_box.label(text="Need to restart?", icon='LOOP_BACK')
         row = outer_box.row(align=True)
-        row.operator("autosolve.run_solve", text="Re-Track", icon='TRACKING')
+        row.operator("autosolve.core_track_solve", text="Track Again", icon='TRACKING')
         row.operator("autosolve.setup_scene", text="Redo Scene", icon='SCENE_DATA')
         
         
@@ -553,6 +624,8 @@ class AUTOSOLVE_PT_phase3_refine(Panel):
 classes = (
     AUTOSOLVE_PT_main_panel,
     AUTOSOLVE_PT_phase1_tracking,
+    AUTOSOLVE_PT_lens,
+    AUTOSOLVE_PT_classic,
     AUTOSOLVE_PT_region_tools,
     AUTOSOLVE_PT_phase2_scene,
     AUTOSOLVE_PT_phase3_refine,

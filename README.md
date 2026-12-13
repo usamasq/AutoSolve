@@ -47,7 +47,7 @@ moving people and low texture. Each change is measured against the same shots
 
 Some camera moves can't reveal the focal length: a straight push-in, a slow slide on
 a long lens, a pure pan. AutoSolve detects this, keeps your value and tells you to
-check it. If you know your lens, enter it and tick **I know the focal length**.
+check it. If you know your lens, enter it and open **Lens (optional)** and tick **I know the lens**.
 
 ---
 
@@ -73,19 +73,22 @@ install.
 
 ## Using it
 
-In the **Motion Tracking** workspace, load your footage in the Movie Clip Editor and
-open the **AutoSolve** tab in the sidebar.
+In the **Motion Tracking** workspace, open the **AutoSolve** tab in the Movie Clip
+Editor's sidebar (press N) and open your footage.
 
-1. Set the **sensor width** of your camera. If you know the focal length, enter it
-   and tick **I know the focal length**.
-2. Press **Auto-Track & Solve**. Progress shows in the panel; **ESC** cancels and leaves
+1. Press **Auto-Track & Solve**. The scene's frame range, frame rate and resolution
+   are set to match the clip. Progress shows in the panel; **ESC** cancels and leaves
    the clip as it was.
-3. Read the result. A green result is ready to use. A warning tells you what to check,
-   such as a focal length the shot couldn't measure, or a high error from moving
-   objects.
-4. Set up the scene (camera, background, ground plane) with one click, and refine.
+2. Read the result. A plain result is ready to use. A warning says what to check: a
+   lens the shot couldn't reveal (enter it right there and track again), or a high
+   error from moving objects.
+3. **Create 3D Scene** sets up the camera, background and ground plane in one click.
+4. Refine: smoothing, removing high-error tracks, tracking again.
 
-The older step-by-step tracker is still available under **Classic pipeline
+You don't need to know your lens; AutoSolve finds it. If you do know it, set it under
+**Lens (optional)** before tracking.
+
+The older step-by-step tracker is still available under **Classic Pipeline
 (fallback)**, with its Quality, Footage Type, Tripod and Robust options and Region
 Tools for excluding areas.
 
@@ -95,7 +98,7 @@ Tools for excluding areas.
 
 | Message                                   | What to do                                                                 |
 | ----------------------------------------- | -------------------------------------------------------------------------- |
-| **Focal length assumed: check it**        | Enter the real focal length and sensor width, tick *I know the focal length*, solve again |
+| **Focal length assumed: check it**        | Enter the real focal length and sensor width, tick *I know the lens*, solve again |
 | **High error (over ~1 px)**               | Usually moving objects or reflections. Mask them, or use Region Tools in the classic pipeline |
 | **No reliable solve**                     | Try a longer section with more camera movement, or the classic pipeline   |
 | **Frame count doesn't match**             | Variable frame rate footage: transcode to a constant frame rate first      |

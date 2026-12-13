@@ -742,6 +742,7 @@ class AUTOSOLVE_OT_run_solve(Operator):
                 state.report_total_time = max(0.1, time.time() - getattr(_state, "start_time", time.time()))
             
             manager.sync_to_blender_properties(clip, context.scene)
+            context.scene.autosolve.report_pipeline = "CLASSIC"
             
         self._cleanup(context)
         return {'FINISHED'} if success else {'CANCELLED'}

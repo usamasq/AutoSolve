@@ -192,7 +192,7 @@ class AutoSolveSettings(PropertyGroup):
     )
     
     focal_known: BoolProperty(
-        name="Focal Length Known",
+        name="I Know the Lens",
         description="Trust the clip's focal length and sensor width as entered. "
                     "Turn this on when you know the lens; AutoSolve then won't try to measure it",
         default=False,
@@ -260,6 +260,27 @@ class AutoSolveSettings(PropertyGroup):
         options={'SKIP_SAVE'},
     )
     
+    report_pipeline: StringProperty(
+        name="Report Pipeline",
+        description="Which pipeline produced the solve report: CORE or CLASSIC",
+        default="",
+        options={'SKIP_SAVE'},
+    )
+
+    report_focal_mm: FloatProperty(
+        name="Report Focal Length",
+        default=0.0,
+        precision=1,
+        options={'SKIP_SAVE'},
+    )
+
+    report_focal_status: StringProperty(
+        name="Report Focal Status",
+        description="measured, known, ambiguous or unknown",
+        default="",
+        options={'SKIP_SAVE'},
+    )
+
     report_total_time: FloatProperty(
         name="Report Total Time",
         default=0.0,
