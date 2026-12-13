@@ -13,3 +13,4 @@ __pycache__/
 /AutoSolve.zip
 /autosolve_addon.zip
 wheels/opencv_*
+/dist/
