@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import numpy as np
 import bpy
 from autosolve.core import ui_preview as U, solve, snapshot
+from autosolve.core.frames import reader_for_clip
 from autosolve.core.tracks import TrackSet
 
 mp4 = sys.argv[sys.argv.index("--") + 1]
@@ -77,7 +78,7 @@ print("exception restored the user's tracks: OK")
 
 # 3. Good solve: camera tracks replaced, the other object untouched, active object kept.
 state = {}
-U._track_worker(bpy.path.abspath(clip.filepath), False, state)
+U._track_worker(reader_for_clip(clip), state)
 assert "error" not in state, state.get("error")
 clip.tracking.camera.focal_length = 35
 res, msgs = run(clip, state["result"])
@@ -101,7 +102,7 @@ print(f"existing solve restored: {err:.3f} px -> {cam.reconstruction.average_err
 # 5. ESC stops the tracking thread instead of leaving it running.
 import threading, time
 state = {}
-th = threading.Thread(target=U._track_worker, args=(bpy.path.abspath(clip.filepath), False, state))
+th = threading.Thread(target=U._track_worker, args=(reader_for_clip(clip), state))
 th.start(); time.sleep(0.3); state["cancel"] = True; th.join(timeout=10)
 assert not th.is_alive() and state.get("cancelled") and "result" not in state, state.keys()
 print("ESC stops the tracking thread: OK")

@@ -21,17 +21,15 @@ class Cancelled(Exception):
     pass
 
 
-def _track_worker(path, is_seq, state):
+def _track_worker(reader, state):
     """Runs off the main thread: no bpy calls. Stops at the next frame once state['cancel'] is set."""
     try:
-        from .frames import FrameReader
         from .backends import lk
         from . import filters
         def progress(p, msg):
             if state.get("cancel"):
                 raise Cancelled
             state["progress"], state["message"] = p, msg
-        reader = FrameReader(path, is_sequence=is_seq)
         ts = lk.track(reader, progress=progress)
         state["message"] = "Rejecting tracks that don't fit a rigid scene..."
         ts = filters.best_tracks(filters.epipolar_filter(ts), max_tracks=160)
@@ -80,11 +78,17 @@ class AUTOSOLVE_OT_core_track_solve(Operator):
         if clip.frame_duration < 10:
             self.report({"ERROR"}, "Clip needs at least 10 frames")
             return {"CANCELLED"}
+        from .frames import reader_for_clip
+        try:
+            reader = reader_for_clip(clip)
+        except (IOError, OSError) as e:
+            self.report({"ERROR"}, f"Can't read the footage: {e}")
+            return {"CANCELLED"}
         self.clip_name = clip.name
+        self.expected = (reader.start, reader.count)  # the clip frames the footage covers
         state = {"progress": 0.0, "message": "Starting..."}
         _job.clear(); _job.update(running=True, state=state)
-        path = bpy.path.abspath(clip.filepath)
-        self.thread = threading.Thread(target=_track_worker, args=(path, clip.source == "SEQUENCE", state), daemon=True)
+        self.thread = threading.Thread(target=_track_worker, args=(reader, state), daemon=True)
         self.thread.start()
         wm = context.window_manager
         self.timer = wm.event_timer_add(0.25, window=context.window)
@@ -128,6 +132,13 @@ class AUTOSOLVE_OT_core_track_solve(Operator):
         clip = bpy.data.movieclips.get(self.clip_name)
         if clip is None:
             self.report({"ERROR"}, "The clip was removed while tracking; nothing was changed")
+            return {"CANCELLED"}
+        first, count = getattr(self, "expected", (0, clip.frame_duration))
+        if (ts.first_index, ts.length) != (first, count):
+            self.report({"ERROR"}, f"Decoded {ts.length} frames but Blender shows {count}, "
+                                   "so tracks would land on the wrong frames. "
+                                   "This usually means variable frame rate: transcode to a constant "
+                                   "frame rate or use the classic pipeline. The clip was not changed")
             return {"CANCELLED"}
         snap = TrackSnapshot(clip)
         try:
