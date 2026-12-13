@@ -74,8 +74,7 @@ Raw numbers per shot and config are in `baseline.csv`.
 The first baseline (commit 5718b68) aligned solves to the truth by camera position
 only. That is ill-posed when the camera travels in a straight line, and it made
 correct solves of push, crane and forward-flight shots look 30–136° wrong. The scorer
-now aligns by orientation. With the same scorer, the changes since then took Core
-from about 13 to 20 usable shots. They are the focal probe, reversible pruning and
-guarded re-solves.
+now aligns by orientation, so the two baselines can't be compared directly. Since
+then, Core gained the focal probe, reversible pruning and guarded re-solves.
 
 Core's median time rose from 12 s to 27 s per shot, mostly from the focal probe.
