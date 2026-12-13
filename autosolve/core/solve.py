@@ -157,6 +157,19 @@ def auto_solve(clip, target_error=0.5, prune_factor=3.0, min_tracks=24, max_prun
         _set_camera_state(clip, (best_probe[2], *k))
         res = _solve(clip, refine_focal=True)
         steps.append(("solve_best_probe", res))
+    def resolve(ref_err, name):
+        """A plain re-solve, guarded. Blender's solver can land in a far worse minimum
+        on an equivalent input (phone_lowlight: 0.70 px with focal refinement, 116-127 px
+        without, at the same focal length). If the focal length was measured, a solve
+        that also refines it escapes that minimum."""
+        r = _solve(clip)
+        if focal == "measured" and (not r["valid"] or r["error"] > ref_err * 1.25):
+            r2 = _solve(clip, refine_focal=True)
+            steps.append((name + "_retry", r2))
+            if r2["valid"] and (not r["valid"] or r2["error"] < r["error"]):
+                return r2
+        return r
+
     if res["valid"]:
         # Prune: drop tracks whose error is far above the typical track error. Pruned
         # tracks are muted first, so a round that makes the solve worse (more error, or
@@ -173,11 +186,11 @@ def auto_solve(clip, target_error=0.5, prune_factor=3.0, min_tracks=24, max_prun
             if not bad:
                 break
             muted = _mute(bad, True)
-            r = _solve(clip)
+            r = resolve(res["error"], f"prune{rnd + 1}")
             steps.append((f"prune{rnd + 1} -{len(bad)}", r))
             if not r["valid"] or r["error"] > res["error"] * 1.1 or r["cameras"] < res["cameras"]:
                 _mute_undo(muted)
-                res = _solve(clip)
+                res = resolve(res["error"], "prune_undone")
                 steps.append(("prune_undone", res))
                 break
             pruned += bad
@@ -196,9 +209,14 @@ def auto_solve(clip, target_error=0.5, prune_factor=3.0, min_tracks=24, max_prun
                 res = r2
                 steps.append(("refine_lens", r2))
             else:
-                _set_camera_state(clip, before)
-                res = _solve(clip)
                 steps.append(("refine_lens_rejected", r2))
+                _set_camera_state(clip, before)
+                res = resolve(prev_err, "lens_restore")
+                if sane and (not res["valid"] or res["error"] > prev_err * 1.25):
+                    # The refined lens was fine, just not a clear gain; better than a bad minimum.
+                    _set_camera_state(clip, before)
+                    res = _solve(clip, refine_focal=(focal == "measured"), refine_radial=True)
+                    steps.append(("refine_lens_kept", res))
     if try_tripod and (not res["valid"] or res["error"] > 2.0):
         r3 = _solve(clip, tripod=True)
         steps.append(("tripod", r3))
@@ -206,7 +224,7 @@ def auto_solve(clip, target_error=0.5, prune_factor=3.0, min_tracks=24, max_prun
             res = r3
             res["tripod"] = True
         else:
-            _solve(clip)  # restore the free-camera solve
+            res = resolve(res["error"] if res["valid"] else 1e9, "free_restore")
     report = dict(res)
     report["steps"] = steps
     report["focal"] = focal
