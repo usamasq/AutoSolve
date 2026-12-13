@@ -1,49 +1,81 @@
-# Benchmark baseline (v2 shots)
+# Benchmark baseline
 
-Recorded 2026-12-13 on Blender 5.3.1 (bpy), CPU only, with `tools/gen_shots.py` v2 (23 synthetic shots with ground-truth cameras) and `tools/bench.py`.
-Every config starts from a 35 mm focal guess with k1 = 0.
+Recorded 2026-12-13 on Blender 5.3.1 (bpy), CPU only, at commit ea56475, with
+`tools/gen_shots.py` v2 (23 synthetic shots with ground-truth cameras) and
+`tools/bench.py`. Every config starts the way a user would: 36 mm sensor width, a
+35 mm focal guess, k1 = 0.
 
-A shot is **usable** when the solve is valid, covers at least 80% of frames, has a median rotation error of 1° or less, and has a position error of 5% or less after similarity alignment.
-Cells show the median rotation error.
+The configs:
+- **native_plain**: Blender's tracker, one solve.
+- **native_auto**: Blender's tracker plus the Core solve routine.
+- **classic**: the 0.2 pipeline, now the classic fallback.
+- **core**: Auto-Track & Solve.
+
+**How a run is scored:**
+- **Usable**: a valid solve covering at least 80% of frames, with a median rotation
+  error of 1° or less and a position error of 5% or less. The solve is aligned to the
+  truth by orientation, then scale and offset.
+- **Cells** show the median rotation error.
+- **f?**: AutoSolve said it couldn't measure the focal length and asked the user to
+  check it.
+- **f✗**: the focal length is more than 5% off and nobody was told.
+- **(warned)**: the user got a warning: high error, or a focal length to check.
+- **Wrong with no warning**: solves reported as fine whose camera or focal length is
+  wrong. This is the failure that hurts users most.
 
 Reproduce:
 
     python tools/gen_shots.py -- shots_v2
-    python tools/bench.py -- shots_v2 docs/benchmark/baseline_v2.csv native_plain native_auto classic core
+    python tools/bench.py -- shots_v2 docs/benchmark/baseline.csv native_plain native_auto classic core
 
-Raw numbers per shot and config are in `baseline_v2.csv`: rotation, position, focal, k1, reprojection error, time.
+Raw numbers per shot and config are in `baseline.csv`.
 
 | Shot | native_plain | native_auto | classic | core |
 | --- | --- | --- | --- | --- |
-| cine_dolly_50mm | 162.8° (bad) | 162.8° (bad) | 5.0° (bad) | **0.67°** |
-| cine_slide_85mm | failed | failed | failed | 89.1° (bad) |
-| clean_blur | 133.5° (bad) | 135.6° (bad) | 144.4° (bad) | **0.78°** |
-| clean_dolly | 144.5° (bad) | failed | 6.6° (bad) | **0.39°** |
-| clean_handheld | 49.1° (bad) | 49.1° (bad) | 86.9° (bad) | **0.64°** |
-| clean_lowtex | failed | failed | failed | 1.2° (bad) |
-| clean_orbit | 162.6° (bad) | failed | 157.0° (bad) | **0.43°** |
-| clean_tripod | 2.2° (bad) | 2.0° (bad) | 1.8° (bad) | **0.05°** |
-| drone_forward | 125.6° (bad) | failed | 146.3° (bad) | 32.1° (bad) |
-| drone_orbit | 103.4° (bad) | failed | 32.6° (bad) | **0.60°** |
-| gimbal_crane | 159.3° (bad) | 134.8° (bad) | 109.8° (bad) | 126.2° (bad) |
-| gimbal_push | 171.9° (bad) | 87.3° (bad) | 25.2° (bad) | 4.5° (bad) |
-| hard_lowtex | failed | failed | 12.7° (bad) | 157.5° (bad) |
-| hard_movers | 152.8° (bad) | 88.4° (bad) | failed | 3.0° (bad) |
-| hard_nodal_pan | **0.08°** | **0.09°** | **0.05°** | **0.05°** |
-| hard_short | 42.3° (bad) | failed | failed | **0.14°** |
-| hard_tiny_move | 12.8° (bad) | 7.6° (bad) | 168.1° (bad) | 136.1° (bad) |
-| hard_whip_blur | 34.9° (bad) | 85.3° (bad) | failed | **0.23°** |
-| phone_handheld | 84.5° (bad) | 84.5° (bad) | 2.1° (bad) | **0.40°** |
-| phone_lowlight | 55.4° (bad) | failed | 173.7° (bad) | 85.4° (bad) |
-| phone_pan | 2.6° (bad) | **0.41°** | 3.3° (bad) | **0.12°** |
-| phone_people | 61.8° (bad) | failed | 94.6° (bad) | **0.87°** |
-| phone_walk | 62.2° (bad) | 62.2° (bad) | 2.8° (bad) | 1.6° (bad) |
-| **Total** | 1/23 usable, 1s median | 2/23 usable, 1s median | 1/23 usable, 3s median | 13/23 usable, 12s median |
+| cine_dolly_50mm | 5.5° (warned) | failed | 5.7° (warned) | **0.12°** |
+| cine_slide_85mm | failed | failed | 22.1° (warned) | failed |
+| clean_blur | 7.7° (warned) | failed | 44.0° (warned) | **0.29°** |
+| clean_dolly | 4.8° (warned) | failed | 67.9° (warned) | **0.34°** |
+| clean_handheld | 3.3° (warned) | failed | 1.0° (bad) | **0.04°** |
+| clean_lowtex | failed | failed | failed | **0.29°** |
+| clean_orbit | 16.8° (warned) | failed | 10.3° (warned) | **0.21°** |
+| clean_tripod | 2.2° (warned) | **0.09°** | 1.9° (bad) | **0.05°** |
+| drone_forward | 0.6° (bad) | failed | 5.7° (warned) | 0.9° (warned) |
+| drone_orbit | 24.5° (warned) | failed | 26.7° (warned) | **0.27°** |
+| gimbal_crane | 9.1° (warned) | failed | 7.5° (warned) | **0.14°** |
+| gimbal_push | 3.9° (warned) | failed | **0.56°** f✗ | **0.08°** f? |
+| hard_lowtex | failed | failed | 1.7° (warned) | **0.25°** f? |
+| hard_movers | 6.8° (warned) | failed | 14.7° (warned) | 2.4° (warned) |
+| hard_nodal_pan | **0.08°** | **0.08°** | **0.05°** | **0.06°** |
+| hard_short | 12.9° (warned) | failed | failed | **0.04°** |
+| hard_tiny_move | **0.01°** | 0.0° (warned) | 0.2° (bad) | **0.01°** |
+| hard_whip_blur | 6.2° (warned) | failed | 13.5° (warned) | **0.06°** |
+| phone_handheld | 2.5° (warned) | failed | **0.29°** f✗ | **0.04°** |
+| phone_lowlight | 0.8° (bad) | failed | 19.2° (warned) | **0.19°** f✗ |
+| phone_pan | 2.6° (bad) | **0.39°** f✗ | 3.3° (bad) | **0.03°** |
+| phone_people | 11.9° (warned) | failed | 3.7° (warned) | **0.07°** |
+| phone_walk | 3.5° (warned) | failed | **0.35°** f✗ | **0.05°** |
+| **Total** | 2/23 usable, 1s median | 3/23 usable, 3s median | 4/23 usable, 4s median | 20/23 usable, 27s median |
+| **Wrong with no warning** | 3 | 1 | 8 | 1 |
 
-## What the baseline says
+## Core's misses
 
-- Core gets 13 of 23 shots usable. The other three configs get 1 or 2 each.
-- **Silent wrong solves are the biggest problem.** All 10 of Core's failures report a *valid* solve. Several have a low reprojection error but are badly wrong: `gimbal_crane` (0.33 px, 126°), `hard_tiny_move` (0.13 px, 136°) and `gimbal_push` (0.26 px, 4.5°). The user would get no warning.
-- **Focal is never refined on most failures.** It stays at the 35 mm guess on `cine_slide_85mm`, `gimbal_push`, `hard_lowtex`, `hard_movers` and `phone_lowlight`.
-- **k1 overfits on undistorted plates.** `clean_lowtex` gets k1 0.105 where the true value is 0.
-- **Hard categories.** Forward motion (`drone_forward`, `gimbal_push`), a long lens (`cine_slide_85mm`), very small parallax (`hard_tiny_move`), low light and low texture.
+- `cine_slide_85mm`: an 85 mm lens on a slow slide. The focal length can't be
+  measured, and only 78% of frames solve, so the result is refused.
+- `drone_forward`: forward flight can't measure the focal length. The user is warned,
+  but at the assumed 35 mm (true: 20 mm) the path is 11% off.
+- `hard_movers`: eight moving objects. Warned at 2.8 px; rotation is 2.4° off.
+- `phone_lowlight`: usable camera, but the focal length is measured as 30.4 mm where
+  the true value is 26 mm. The lens has barrel distortion (k1 = −0.05), which trades
+  off against focal length. This is the one wrong solve with no warning.
+
+## History
+
+The first baseline (commit 5718b68) aligned solves to the truth by camera position
+only. That is ill-posed when the camera travels in a straight line, and it made
+correct solves of push, crane and forward-flight shots look 30–136° wrong. The scorer
+now aligns by orientation. With the same scorer, the changes since then took Core
+from about 13 to 20 usable shots. They are the focal probe, reversible pruning and
+guarded re-solves.
+
+Core's median time rose from 12 s to 27 s per shot, mostly from the focal probe.
