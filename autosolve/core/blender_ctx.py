@@ -12,6 +12,17 @@ def _find_clip_area():
     return None, None
 
 
+def sync_frame(space=None):
+    """Make the Clip Editor show the scene's current frame.
+
+    Tracking operators read the editor's frame, not the scene's. The UI keeps them in
+    step on redraw; headless Blender never redraws, so call this after frame_set().
+    """
+    space = space or bpy.context.space_data
+    if space is not None and space.type == "CLIP_EDITOR":
+        space.clip_user.frame_current = bpy.context.scene.frame_current
+
+
 @contextlib.contextmanager
 def clip_editor(clip):
     win, area = _find_clip_area()
@@ -25,6 +36,7 @@ def clip_editor(clip):
     old_clip = space.clip
     space.clip = clip
     region = next(r for r in area.regions if r.type == "WINDOW")
+    sync_frame(space)
     try:
         with bpy.context.temp_override(window=win, area=area, region=region, space_data=space,
                                        edit_movieclip=clip):
