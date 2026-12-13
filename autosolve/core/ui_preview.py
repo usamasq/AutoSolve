@@ -17,18 +17,29 @@ def _settings(context):
     return getattr(context.scene, "autosolve", None)
 
 
+class Cancelled(Exception):
+    pass
+
+
 def _track_worker(path, is_seq, state):
+    """Runs off the main thread: no bpy calls. Stops at the next frame once state['cancel'] is set."""
     try:
         from .frames import FrameReader
         from .backends import lk
         from . import filters
         def progress(p, msg):
+            if state.get("cancel"):
+                raise Cancelled
             state["progress"], state["message"] = p, msg
         reader = FrameReader(path, is_sequence=is_seq)
         ts = lk.track(reader, progress=progress)
         state["message"] = "Rejecting tracks that don't fit a rigid scene..."
         ts = filters.best_tracks(filters.epipolar_filter(ts), max_tracks=160)
+        if state.get("cancel"):
+            raise Cancelled
         state["result"] = ts
+    except Cancelled:
+        state["cancelled"] = True
     except Exception as e:  # reported on the main thread
         state["error"] = f"{type(e).__name__}: {e}"
 
@@ -37,7 +48,8 @@ class AUTOSOLVE_OT_core_track_solve(Operator):
     bl_idname = "autosolve.core_track_solve"
     bl_label = "Auto-Track & Solve"
     bl_description = ("Dense feature tracking with rigid-scene filtering, then Blender's solver "
-                      "with automatic pruning and lens refinement. Replaces this clip's tracks")
+                      "with automatic pruning and lens refinement. Replaces the camera's tracks; "
+                      "if no reliable solve is found, existing tracks are put back")
     bl_options = {"REGISTER", "UNDO"}
 
     @classmethod
@@ -46,6 +58,17 @@ class AUTOSOLVE_OT_core_track_solve(Operator):
             return False
         settings = _settings(context)
         return not (settings and settings.is_solving)
+
+    def invoke(self, context, event):
+        from .snapshot import camera_object
+        n = len(camera_object(context.edit_movieclip)[1].tracks)
+        if n:
+            return context.window_manager.invoke_confirm(
+                self, event, title="Replace tracks?",
+                message=f"Replace this clip's {n} camera tracks? They come back if the solve fails, "
+                        "and Ctrl+Z undoes it.",
+                confirm_text="Replace", icon="WARNING")
+        return self.execute(context)
 
     def execute(self, context):
         try:
@@ -77,6 +100,7 @@ class AUTOSOLVE_OT_core_track_solve(Operator):
     def modal(self, context, event):
         state = _job["state"]
         if event.type == "ESC":
+            state["cancel"] = True  # the worker stops at its next frame
             self._end(context)
             self.report({"WARNING"}, "Cancelled; the clip was not changed")
             return {"CANCELLED"}
@@ -100,16 +124,27 @@ class AUTOSOLVE_OT_core_track_solve(Operator):
 
     def _finish(self, context, ts):
         from . import tracks, solve
-        from .blender_ctx import clip_editor
-        clip = bpy.data.movieclips[self.clip_name]
-        obj = clip.tracking.objects.active
-        for t in obj.tracks:
-            t.select = True
-        if len(obj.tracks):
-            with clip_editor(clip):
-                bpy.ops.clip.delete_track(confirm=False)
-        n = tracks.write_to_clip(ts, clip, prefix="AS")
-        rep = solve.auto_solve(clip)
+        from .snapshot import TrackSnapshot
+        clip = bpy.data.movieclips.get(self.clip_name)
+        if clip is None:
+            self.report({"ERROR"}, "The clip was removed while tracking; nothing was changed")
+            return {"CANCELLED"}
+        snap = TrackSnapshot(clip)
+        try:
+            snap.clear_tracks()
+            n = tracks.write_to_clip(ts, clip, prefix="AS",
+                                     tracking_object=clip.tracking.objects[snap.camera_index])
+            rep = solve.auto_solve(clip)
+        except Exception as e:
+            snap.restore()
+            self.report({"ERROR"}, f"Solve failed ({type(e).__name__}: {e}); the clip was restored")
+            return {"CANCELLED"}
+        restored = False
+        if not rep["valid"] and snap.track_count:
+            snap.restore()  # the user's own tracks are worth more than ours
+            restored = True
+        else:
+            snap.finish()
         settings = _settings(context)
         if settings:
             settings.has_solve = bool(rep["valid"])
@@ -118,6 +153,9 @@ class AUTOSOLVE_OT_core_track_solve(Operator):
         if rep["valid"]:
             self.report({"INFO"}, f"Solved: {rep['error']:.2f} px from {rep['tracks_used']} of {n} tracks, "
                                   f"focal {clip.tracking.camera.focal_length:.1f} mm")
+        elif restored:
+            self.report({"WARNING"}, f"No reliable solve ({rep.get('reason')}). {rep.get('message', '')} "
+                                     f"Your {snap.track_count} tracks were put back.")
         else:
             self.report({"WARNING"}, f"No reliable solve ({rep.get('reason')}). {rep.get('message', '')} "
                                      f"{n} tracks were kept for manual work.")

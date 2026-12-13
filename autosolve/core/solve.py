@@ -9,6 +9,11 @@ import bpy
 from .blender_ctx import clip_editor
 
 
+def _camera(clip):
+    """The camera tracking object: the one Blender's camera solver uses."""
+    return next(o for o in clip.tracking.objects if o.is_camera)
+
+
 def _solve(clip, tripod=False, refine_focal=False, refine_radial=False, keyframes=True):
     s = clip.tracking.settings
     s.use_tripod_solver = tripod
@@ -22,17 +27,18 @@ def _solve(clip, tripod=False, refine_focal=False, refine_radial=False, keyframe
             bpy.ops.clip.solve_camera()
         except RuntimeError as e:
             return {"valid": False, "error": None, "message": str(e).strip()}
-    r = clip.tracking.objects.active.reconstruction
+    r = _camera(clip).reconstruction
     return {"valid": bool(r.is_valid), "error": float(r.average_error) if r.is_valid else None,
             "cameras": len(r.cameras)}
 
 
 def _tracks_with_bundles(clip):
-    return [t for t in clip.tracking.objects.active.tracks if t.has_bundle]
+    return [t for t in _camera(clip).tracks if t.has_bundle]
 
 
 def _remove(clip, tracks):
-    obj = clip.tracking.objects.active
+    obj = _camera(clip)
+    clip.tracking.active_object_index = list(clip.tracking.objects).index(obj)
     names = {t.name for t in tracks}
     for t in obj.tracks:
         t.select = t.name in names
@@ -54,7 +60,7 @@ def auto_solve(clip, target_error=0.5, prune_factor=3.0, min_tracks=24, max_prun
                refine_lens=True, try_tripod=True, log=print):
     """Returns a report dict. Leaves the best reconstruction on the clip."""
     steps = []
-    n0 = len(clip.tracking.objects.active.tracks)
+    n0 = len(_camera(clip).tracks)
     if n0 < 8:
         return {"valid": False, "reason": "too_few_tracks", "steps": steps,
                 "message": f"Only {n0} tracks; at least 8 are needed."}
@@ -103,7 +109,7 @@ def auto_solve(clip, target_error=0.5, prune_factor=3.0, min_tracks=24, max_prun
     report["tracks_used"] = len(_tracks_with_bundles(clip))
     # Blender can report a "valid" solve built on a handful of tracks. Treat that as
     # a failure rather than handing the user a camera that is quietly wrong.
-    cams = clip.tracking.objects.active.reconstruction.cameras
+    cams = _camera(clip).reconstruction.cameras
     coverage = len(cams) / max(1, clip.frame_duration)
     if res["valid"] and (report["tracks_used"] < 8 or coverage < 0.8):
         report["valid"] = False
