@@ -15,7 +15,7 @@ import bpy
 from autosolve.core import frames as F, ui_preview as U
 from autosolve.core.tracks import TrackSet
 
-mp4 = sys.argv[sys.argv.index("--") + 1]
+mp4 = os.path.abspath(sys.argv[sys.argv.index("--") + 1])
 bpy.ops.wm.read_factory_settings()
 sc = bpy.context.scene
 tmp = tempfile.mkdtemp(prefix="as_frames_")

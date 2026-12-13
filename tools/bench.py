@@ -161,7 +161,7 @@ def main():
         if only and shot not in only:
             continue
         gt = json.load(open(os.path.join(shots_dir, gt_file)))
-        mp4 = os.path.join(shots_dir, shot + ".mp4")
+        mp4 = os.path.abspath(os.path.join(shots_dir, shot + ".mp4"))
         for cfg in configs:
             clip = fresh_clip(mp4)
             if cfg == "classic":

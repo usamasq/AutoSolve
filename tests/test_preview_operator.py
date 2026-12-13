@@ -4,7 +4,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import bpy
 from autosolve.core import ui_preview as U
 from autosolve.core.frames import reader_for_clip
-mp4 = sys.argv[sys.argv.index("--") + 1]
+mp4 = os.path.abspath(sys.argv[sys.argv.index("--") + 1])
 bpy.ops.wm.read_factory_settings()
 U.register()
 assert hasattr(bpy.ops.autosolve, "core_track_solve")

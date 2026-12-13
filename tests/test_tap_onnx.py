@@ -38,7 +38,7 @@ json.dump({"name": "dummy", "license": "test", "input_size": [256, 256], "window
            "outputs": {"tracks": "tracks", "occlusion": "occlusion", "expected_dist": "expected_dist"}},
           open(os.path.join(d, "model.json"), "w"))
 
-mp4 = sys.argv[sys.argv.index("--") + 1]
+mp4 = os.path.abspath(sys.argv[sys.argv.index("--") + 1])
 reader = FrameReader(mp4, grey=False, count=WIN)        # one window
 ts = TapOnnx(d).track(reader, grid=4)
 W, H = reader.src_w, reader.src_h

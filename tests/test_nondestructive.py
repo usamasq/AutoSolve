@@ -13,7 +13,7 @@ from autosolve.core import ui_preview as U, solve, snapshot
 from autosolve.core.frames import reader_for_clip
 from autosolve.core.tracks import TrackSet
 
-mp4 = sys.argv[sys.argv.index("--") + 1]
+mp4 = os.path.abspath(sys.argv[sys.argv.index("--") + 1])
 bpy.ops.wm.read_factory_settings()
 U.register()
 

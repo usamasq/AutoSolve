@@ -19,7 +19,7 @@ assert np.allclose(C.from_model_space(C.to_model_space(p, (0.5, 0.25)), (0.5, 0.
 
 # write_to_clip: partial tracks get no stray markers, gaps end with a muted marker
 bpy.ops.wm.read_factory_settings()
-clip = bpy.data.movieclips.load(sys.argv[sys.argv.index("--") + 1])
+clip = bpy.data.movieclips.load(os.path.abspath(sys.argv[sys.argv.index("--") + 1]))
 W, H, N = clip.size[0], clip.size[1], clip.frame_duration
 xy = np.zeros((2, N, 2)); vis = np.zeros((2, N), bool)
 xy[:, :, 0] = np.arange(N) * 3 + 50; xy[:, :, 1] = 100
