@@ -88,3 +88,35 @@ jobs:
           path: |
             bench.csv
             bench.log
+
+  package:
+    name: build extension packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Blender (no OpenCV, so the test uses the package's own)
+        run: |
+          python -m pip install --upgrade pip
+          pip install "bpy==5.3.1"
+      - name: Fetch wheels
+        run: sh tools/fetch_wheels.sh
+      - name: Validate and build
+        run: |
+          EXT=$(python -c "import bpy, os; print(os.path.join(os.path.dirname(bpy.__file__), '5.3', 'scripts', 'addons_core', 'bl_pkg', 'cli', 'blender_ext.py'))")
+          python "$EXT" validate .
+          mkdir -p dist
+          python "$EXT" build --source-dir . --output-dir dist --split-platforms
+          ls -la dist
+      - name: Install the Linux package into a clean profile
+        run: |
+          pip install numpy
+          sudo apt-get update -qq && sudo apt-get install -y -qq libegl1 libgl1-mesa-dri libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6
+          BLENDER_USER_RESOURCES=$PWD/profile python tools/install_test.py -- dist/autosolve-*-linux_x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: autosolve-packages
+          path: dist/*.zip

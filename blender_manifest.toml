@@ -10,6 +10,9 @@ type = "add-on"
 blender_version_min = "5.2.0"
 blender_version_max = "6.0.0"
 
+# The bundled wheels exist for these platforms only.
+platforms = ["windows-x64", "macos-arm64", "linux-x64"]
+
 license = ["SPDX:GPL-3.0-or-later"]
 copyright = ["2025 Usama Bin Shahid"]
 
