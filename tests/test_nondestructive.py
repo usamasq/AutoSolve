@@ -99,12 +99,24 @@ assert cam.reconstruction.is_valid and abs(cam.reconstruction.average_error - er
 print(f"existing solve restored: {err:.3f} px -> {cam.reconstruction.average_error:.3f} px: OK")
 
 
-# 5. ESC stops the tracking thread instead of leaving it running.
-import threading, time
+# 5. ESC stops the tracking thread instead of leaving it running. The reader "presses
+# ESC" after its third frame, so this doesn't depend on how fast the machine is.
+import threading
 state = {}
-th = threading.Thread(target=U._track_worker, args=(reader_for_clip(clip), state))
-th.start(); time.sleep(0.3); state["cancel"] = True; th.join(timeout=10)
+reader = reader_for_clip(clip)
+real_iter = type(reader).__iter__
+frames_read = []
+def iter_then_cancel(self):
+    for i, img in real_iter(self):
+        frames_read.append(i)
+        if len(frames_read) == 3:
+            state["cancel"] = True
+        yield i, img
+reader.__class__ = type("CancellingReader", (type(reader),), {"__iter__": iter_then_cancel})
+th = threading.Thread(target=U._track_worker, args=(reader, state))
+th.start(); th.join(timeout=30)
 assert not th.is_alive() and state.get("cancelled") and "result" not in state, state.keys()
+assert len(frames_read) <= 5, f"kept tracking for {len(frames_read)} frames after ESC"
 print("ESC stops the tracking thread: OK")
 
 U.unregister()

@@ -42,6 +42,9 @@ jobs:
       - name: Render the test shot
         run: python tools/gen_shots.py -- shots clean_dolly
 
+      - name: Can OpenCV open the movie? (diagnostics)
+        run: python tools/diag_video.py shots/clean_dolly.mp4
+
       - name: Add-on, core and safety tests
         shell: bash
         run: |
