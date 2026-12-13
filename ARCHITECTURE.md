@@ -1,145 +1,85 @@
-# AutoSolve Architecture & Technical Design
+# AutoSolve Architecture (0.3)
 
-AutoSolve is a professional matchmoving assistant for Blender. It features a dual-engine architecture: a **zero-dependency, native Blender engine** and an **out-of-process, GPU-accelerated AI worker** running completely offline.
+AutoSolve runs entirely inside Blender. It starts no other process, opens no
+sockets, needs no pip installs and has no system Python dependency. The only native
+libraries are the bundled OpenCV (Apache-2.0) and ONNX Runtime (MIT) wheels, which
+Blender installs with the extension. The camera solve is Blender's own (libmv).
 
----
+Three rules guide changes:
 
-## 1. Architectural Core
+1. **Runs inside Blender**: no sockets, subprocesses, pip or system Python.
+2. **GPL-compatible, every byte**: code, wheels and model weights.
+3. **Measured, not assumed**: tracking and solving changes are checked on the
+   benchmark shots before they land.
 
-AutoSolve is built as a **Blender Extension (Addon)** using the Blender Python API (`bpy`). The architecture separates the lightweight UI/orchestration from heavy execution tasks to avoid blocking Blender's single-threaded UI loop:
-
-```
-┌──────────────────────────────────────────────────────────────────┐
-│                          Blender Process                         │
-│  ┌───────────────────────┐              ┌─────────────────────┐  │
-│  │     Addon UI & Ops    │              │    Local Predict    │  │
-│  │ (autosolve/operators) │              │  (onnx_predictor)   │  │
-│  └───────────┬───────────┘              └──────────▲──────────┘  │
-│              │                                     │             │
-│              │ Spawns & Polls                      │ Fallback    │
-│              ▼                                     │             │
-│  ┌───────────────────────┐              ┌──────────┴──────────┐  │
-│  │    JSON-IPC Client    │─────────────>│  ONNX Runtime /     │  │
-│  │  (autosolve/client)   │  (Imports)   │   Numpy Engine      │  │
-│  └───────────┬───────────┘              └─────────────────────┘  │
-└──────────────┼───────────────────────────────────────────────────┘
-               │
-               │ JSON-IPC over TCP (localhost:47832)
-               ▼
-┌──────────────────────────────────────────────────────────────────┐
-│                     System Python Process                        │
-│  ┌─────────────────────────────────────────────────────────────┐  │
-│  │                     Background Worker                       │  │
-│  │                (autosolve/worker/server.py)                 │  │
-│  └───────────┬─────────────────────────────────────┬───────────┘  │
-│              │                                     │              │
-│              ▼                                     ▼              │
-│  ┌───────────────────────┐              ┌─────────────────────┐  │
-│  │     AI Inference      │              │    SciPy Solver     │  │
-│  │   (CoTracker, YOLO)   │              │   (least_squares)   │  │
-│  └───────────────────────┘              └─────────────────────┘  │
-└──────────────────────────────────────────────────────────────────┘
-```
-
-### Key Core Layers:
-1. **Blender Client Engine:** Implemented in pure Python. It collects Blender tracking datablocks, serializes coordinates to JSON, manages worker subprocess life cycles, and runs a non-blocking modal timer loop that polls socket outputs.
-2. **Asynchronous TCP Worker:** A lightweight, multi-threaded JSON-IPC socket server (`autosolve/worker/server.py`) written in standard Python. It listens on port `47832` and coordinates PyTorch, OpenCV, and SciPy calls.
-3. **Local ONNX Predictors:** High-performance, lightweight models running directly inside Blender to estimate track quality, settings expected rewards, and patch rigidity.
-
----
-
-## 2. Technology Stack & Model Specifications
-
-AutoSolve uses a curated stack of machine learning frameworks, libraries, and custom solvers:
-
-### A. Background Worker (AI Backends)
-* **PyTorch (2.12.0) & OpenCV (4.13.0):** Used for tensor computations and frame extraction/resize operations.
-* **CoTracker v3 Offline (`cotracker3_offline.pth` ~100MB):** A transformer-based dense tracking checkpoint. It tracks points jointly over 60-frame sliding windows. The source repository is bundled locally in `autosolve/worker/cotracker_src/`, allowing PyTorch Hub to initialize the model completely offline with `source="local"`. A prefix adapter handles mapping the checkpoint keys to the internal class attributes. To prevent optics distortion during scaling, video frames are padded with black margins (letterbox/pillarbox) to fit the `288x384` target canvas. During output coordinate mapping, the padding offsets are subtracted and normalized relative to the aspect-ratio-scaled dimensions, returning 100% distortion-free coordinates.
-* **YOLOv8 Segmentation (`yolov8n-seg.pt` ~7MB):** Ultralytics segmenter used frame-by-frame. It isolates moving elements (people, vehicles, animals) and returns normalized bounding boxes. The client filters out any tracking coordinates falling inside these boxes.
-* **SciPy Bundle Adjuster (`ba_solver.py`):** Uses non-linear least-squares optimization (`scipy.optimize.least_squares`) with robust **Cauchy loss** via the **Trust Region Reflective (TRF)** method. It resolves camera poses in a multi-pass routine (poses → focal length → radial distortion → global adjustment).
-
-### B. Blender Internal Engine (Local Predictors)
-* **ONNX Runtime (1.26.0):** Executed inside Blender's Python. Pre-compiled wheel files (`.whl`) for Windows, macOS, and Linux are bundled under `wheels/` and automatically installed during addon registration.
-* **Numpy Fallback Engine:** A custom, dependency-free matrix computation library written in pure Python/NumPy. It automatically executes forward passes of the local MLP networks if ONNX Runtime is missing.
-
----
-
-## 3. Local Machine Learning Models
-
-AutoSolve implements three lightweight local networks trained to automate heuristic settings and validation:
-
-| Model | Architecture | Inputs | Output | Purpose |
-| --- | --- | --- | --- | --- |
-| **Track Quality Predictor** | 3-Layer MLP | 15 trajectory features (velocity, jitter, neighborhood displacement) | Survival probability $P(\text{survival})$ | Proactively terminates and replenishes drifting tracks every 10 frames. |
-| **Settings Optimizer** | 3-Layer MLP | 28 clip & configuration features | Expected Solve Reward | Ranks 2,016 parameter combinations to select the best tracking preset. |
-| **Patch Rigidity Classifier** | Convolutional NN | 32x32 grayscale image patch | Rigidity Score $[0, 1]$ | Detects local non-rigid regions (foliage, water) when YOLOv8 is not in use. |
-
----
-
-## 4. ML Training & ONNX Pipeline
-
-### Data Collection & Training
-1. **Telemetry-Free Collection:** Developers use `ml/collect_data.py` to run headless simulation tracks inside Blender, saving telemetry data (trajectories, presets, solve errors, and gap statistics) into structured JSON files defined by `ml/schema.py`.
-2. **Training Notebook:** The PyTorch pipeline (`ml/AutoSolve_Training.ipynb` (moved out of this repo in 0.3)) trains the networks with `AdamW` regularization, learning rate scheduling (`CosineAnnealingLR`), and validation splits grouped by Clip ID to prevent data leakage.
-3. **Export to ONNX:** The trained PyTorch modules are exported to `.onnx` and JSON weights format.
-
-### BatchNorm Parameter Folding
-To run the PyTorch models inside the zero-dependency Numpy fallback engine, the exporters mathematically **fold** Batch Normalization parameters directly into the weights and biases of their preceding Linear (or Conv) layers.
-
-For a linear layer $Y = W \cdot X + B$ followed by a batch norm layer:
-$$Y_{\text{norm}} = \gamma \cdot \frac{Y - \mu}{\sqrt{\sigma^2 + \epsilon}} + \beta$$
-
-We fold the mean ($\mu$), variance ($\sigma^2$), scale factor ($\gamma$), shift ($\beta$), and epsilon ($\epsilon$) into folded weights ($W_{\text{fold}}$) and biases ($B_{\text{fold}}$):
-
-$$W_{\text{fold}} = W \cdot \frac{\gamma}{\sqrt{\sigma^2 + \epsilon}}$$
-
-$$B_{\text{fold}} = (B - \mu) \cdot \frac{\gamma}{\sqrt{\sigma^2 + \epsilon}} + \beta$$
-
-This mathematical simplification allows the addon's Numpy engine to execute the fully regularized model with zero computational overhead and no library dependencies.
-
----
-
-## 5. System Execution Lifecycle
+## The Core pipeline ("Auto-Track & Solve")
 
 ```
-[Blender UI]                 [operators.py]               [client.py]             [worker/server.py]
-     │                             │                           │                           │
-     │ Click "Auto-Track & Solve"  │                           │                           │
-     ├────────────────────────────>│                           │                           │
-     │                             │ Validate Scene/Clip FPS   │                           │
-     │                             │ (Report warning mismatch) │                           │
-     │                             │ Spawn Worker (Subprocess) │                           │
-     │                             ├──────────────────────────>│                           │
-     │                             │                           │ TCP Bind & Listen         │
-     │                             │                           ├──────────────────────────>│
-     │                             │ WAITING_FOR_WORKER_TRACK  │                           │
-     │                             ├──────────────────────────>│                           │
-     │                             │                           │ Send "cotrack" + Clip path│
-     │                             │                           ├──────────────────────────>│
-     │                             │                           │                           │ Run CoTracker v3
-     │                             │                           │                           │ (offline pth)
-     │                             │                           │                           │ Extract trajectories
-     │                             │                           │ Return Trajectories JSON  │
-     │                             │                           │<──────────────────────────┤
-     │                             │ Import tracks to Blender  │                           │
-     │                             │<──────────────────────────┤                           │
-     │                             │                           │                           │
-     │                             │ WAITING_FOR_WORKER_SOLVE  │                           │
-     │                             ├──────────────────────────>│                           │
-     │                             │                           │ Send "precision_solve"    │
-     │                             │                           ├──────────────────────────>│
-     │                             │                           │                           │ Run SciPy TRF
-     │                             │                           │                           │ Bundle Adjustment
-     │                             │                           │ Return Solved Poses JSON  │
-     │                             │                           │<──────────────────────────┤
-     │                             │ Apply camera animation    │                           │
-     │                             │<──────────────────────────┤                           │
-     │                             │                           │                           │
-     │                             │ Stop Worker               │                           │
-     │                             ├──────────────────────────>│                           │
-     │                             │                           │ Send "shutdown"           │
-     │                             │                           ├──────────────────────────>│
-     │                             │                           │                           │ Terminate process
-     │ Solve Complete              │                           │                           │
-     │<────────────────────────────┤                           │                           │
+ Movie clip ──► frames.py ──► backends/lk.py ──► filters.py ──► tracks.py ──► solve.py
+             (OpenCV, imbuf)  (worker thread)    (epipolar,     (write to     (focal probe,
+                                                  best spread)   camera obj)   solve, prune,
+                                                                               lens, tripod,
+                                                                               checks)
+                 ui_preview.py: modal operator, progress, ESC, snapshot/restore
 ```
+
+- **`core/frames.py`**: `reader_for_clip(clip)` gives frames in the clip's own
+  numbering. It handles movies and image sequences, frame offsets, sequences that
+  don't start at 1, and missing files at either end. It refuses gaps in the middle
+  and size mismatches. OpenCV reads most formats; Blender's `imbuf` reads EXR, DPX,
+  Cineon and TGA. Float data is treated as linear and converted for display.
+- **`core/backends/lk.py`**: pyramidal Lucas-Kanade on a grid of cells, replenished
+  as tracks die, with a forward-backward check every frame. It runs on a worker thread
+  that touches no Blender data. `native.py` (Blender's tracker) and `tap_onnx.py`
+  (TAP-family models through ONNX Runtime, optional, no models bundled) produce the
+  same `TrackSet`.
+- **`core/filters.py`**: an epipolar (RANSAC fundamental matrix) cut that ends tracks
+  where they stop agreeing with a rigid scene. It removes points on moving objects,
+  reflections and slips. A selector then keeps the best tracks spread over the frame.
+- **`core/tracks.py`**: writes the `TrackSet` to the camera tracking object.
+- **`core/solve.py`**, `auto_solve(clip)`:
+  1. **Focal probe.** Refines the focal length from the user's value and from
+     35 mm-equivalent 20 mm and 70 mm. If the good runs agree, the focal length is
+     *measured*. If not, the shot can't determine it: the user's value is kept and
+     reported as *ambiguous*. "I know the focal length" skips the probe.
+  2. **Solve**, falling back to the best probe if the plain solve lands in a worse
+     minimum.
+  3. **Prune** high-error tracks. Pruned tracks are muted first, so a round that adds
+     error or loses frames is undone exactly.
+  4. **Lens refinement** (focal only if measured, plus radial k1/k2), kept only if it
+     clearly lowers the error.
+  5. **Tripod fallback** if the free solve fails or has a high error.
+  6. **Checks.** Solves with fewer than 8 tracks, under 80% frame coverage or over
+     3 px error are reported as not valid. Over 1 px (at 1080p) or an ambiguous focal
+     length gives a warning in the panel.
+- **`core/snapshot.py`**: before the operator changes anything it saves the camera
+  object's tracks (copy/paste), intrinsics, solver settings, selection and whether a
+  solve existed. On failure, exception or ESC it puts all of it back, re-solving
+  with refinement off so the intrinsics come back unchanged.
+- **`core/ui_preview.py`**: the operator. It confirms before replacing tracks, builds
+  the reader on the main thread, tracks on a worker thread, reports progress, and
+  checks that the decoded frame count matches Blender's (which catches variable frame
+  rate footage). It writes, solves and reports on the main thread.
+
+## The classic pipeline (fallback)
+
+`operators.py` (`autosolve.run_solve`) and `tracker/` hold the 0.1/0.2 pipeline built
+on Blender's own tracker: detection by region, bidirectional tracking, healing,
+averaging, failure diagnosis and presets. Two small optional ONNX models live in
+`tracker/models/`, with numpy fallbacks. It stays available under
+"Classic pipeline (fallback)".
+
+## Testing
+
+- `tests/` run headless with the `bpy` module (`python tests/<name>.py -- shot.mp4`):
+  add-on registration and static checks (no subprocess or socket imports), frame
+  reading compared with Blender's own compositor output, the non-destructive
+  guarantees, ESC, and the solve checks.
+- `tools/gen_shots.py` renders synthetic shots with known cameras. The set covers
+  phone, drone, gimbal and cinema moves and hard cases, with lens distortion, rolling
+  shutter, blur, noise and compression. `tools/bench.py` scores each pipeline:
+  rotation, position, coverage, focal length, and wrong-but-unwarned solves.
+- `tools/install_test.py` installs a built zip into a clean profile and checks that
+  it uses its own OpenCV.
+- GitHub Actions runs the tests on Windows, macOS and Linux with Blender 5.2 and 5.3.
+  It also runs a 5-shot benchmark and builds the three platform packages.

@@ -106,7 +106,7 @@ jobs:
         run: sh tools/fetch_wheels.sh
       - name: Validate and build
         run: |
-          EXT=$(python -c "import bpy, os; print(os.path.join(os.path.dirname(bpy.__file__), '5.3', 'scripts', 'addons_core', 'bl_pkg', 'cli', 'blender_ext.py'))")
+          EXT=$(python -c "import bpy, os; print(os.path.join(bpy.utils.system_resource('SCRIPTS'), 'addons_core', 'bl_pkg', 'cli', 'blender_ext.py'))" | tail -1)
           python "$EXT" validate .
           mkdir -p dist
           python "$EXT" build --source-dir . --output-dir dist --split-platforms
