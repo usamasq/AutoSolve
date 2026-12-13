@@ -92,22 +92,37 @@ def _focal_probe(clip, f_user, log):
         if all(abs(f / s - 1) > 0.25 for s in starts):
             starts.append(f)
     k = _camera_state(clip)[1:]
-    runs = []
-    for f in starts:
+
+    def refine_from(f):
         _set_camera_state(clip, (f, *k))
         r = _solve(clip, refine_focal=True)
         f1 = clip.tracking.camera.focal_length
         log(f"  focal probe {f:6.1f} -> {f1:6.1f} mm  error={r.get('error')}")
-        if r["valid"] and 0.2 < f1 / f_user < 5.0:
-            runs.append((r["error"], f1, f))
+        return (r["error"], f1, f) if r["valid"] and 0.2 < f1 / f_user < 5.0 else None
+
+    def decide(runs):
+        best = min(runs)
+        good = sorted(f for e, f, _ in runs if e <= best[0] * 1.15)
+        return best, good, len(runs) >= 2 and len(good) >= 2 and good[-1] / good[0] < AGREE
+
+    runs = [r for r in map(refine_from, starts) if r]
+    if runs:
+        best, good, agree = decide(runs)
+        if not agree and len(good) >= 2 and good[-1] / good[0] < 1.5:
+            # Refinement can stop short of the minimum. A second pass from where each
+            # run ended settles it: measurable shots converge, unmeasurable ones stay
+            # spread out because the error barely changes with the focal length.
+            runs = [refine_from(f) or (e, f, f) for e, f, _ in runs]
+            best, good, agree = decide(runs)
     _set_camera_state(clip, (f_user, *k))
     if not runs:
         return None, "unknown", None
-    best = min(runs)
-    good = sorted(f for e, f, _ in runs if e <= best[0] * 1.15)
-    if len(runs) >= 2 and len(good) >= 2 and good[-1] / good[0] < 1.05:
+    if agree:
         return good[len(good) // 2], "measured", best
     return None, "ambiguous", best
+
+
+AGREE = 1.10  # probe results within 10% of each other count as one measured focal length
 
 
 def auto_solve(clip, target_error=0.5, prune_factor=3.0, min_tracks=24, max_prune_rounds=4,
