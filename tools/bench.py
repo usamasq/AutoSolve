@@ -236,3 +236,7 @@ def summary(rows, configs):
     lines.append("| **Total** | " + " | ".join(tot) + " |")
     lines.append("| **Wrong with no warning** | " + " | ".join(silent) + " |")
     return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    main()
