@@ -56,15 +56,66 @@ def _set_camera_state(clip, st):
     c.focal_length, c.k1, c.k2, c.k3 = st
 
 
+def _equiv(clip, mm35):
+    """A 35 mm-equivalent focal length in this clip's sensor units."""
+    return mm35 * clip.tracking.camera.sensor_width / 36.0
+
+
+def _focal_probe(clip, f_user, log):
+    """Refine the focal length from several starting points.
+
+    Many camera moves (a push-in, a slow slide, a pan) do not pin down the focal
+    length: the solve fits equally well at 18 mm or 135 mm. Starting refinement from
+    a wide, a normal and a long lens tells the two cases apart: if the good runs
+    agree, the focal length was measured; if they don't, it can't be measured from
+    this shot and the user's value is kept.
+    """
+    starts = [f_user]
+    for mm in (20.0, 70.0):
+        f = _equiv(clip, mm)
+        if all(abs(f / s - 1) > 0.25 for s in starts):
+            starts.append(f)
+    k = _camera_state(clip)[1:]
+    runs = []
+    for f in starts:
+        _set_camera_state(clip, (f, *k))
+        r = _solve(clip, refine_focal=True)
+        f1 = clip.tracking.camera.focal_length
+        log(f"  focal probe {f:6.1f} -> {f1:6.1f} mm  error={r.get('error')}")
+        if r["valid"] and 0.2 < f1 / f_user < 5.0:
+            runs.append((r["error"], f1))
+    _set_camera_state(clip, (f_user, *k))
+    if not runs:
+        return None, "unknown"
+    best = min(e for e, _ in runs)
+    good = sorted(f for e, f in runs if e <= best * 1.15)
+    if len(runs) >= 2 and len(good) >= 2 and good[-1] / good[0] < 1.05:
+        return good[len(good) // 2], "measured"
+    return None, "ambiguous"
+
+
 def auto_solve(clip, target_error=0.5, prune_factor=3.0, min_tracks=24, max_prune_rounds=4,
-               refine_lens=True, try_tripod=True, log=print):
-    """Returns a report dict. Leaves the best reconstruction on the clip."""
+               refine_lens=True, focal_known=False, try_tripod=True, max_error=3.0, log=print):
+    """Returns a report dict. Leaves the best reconstruction on the clip.
+
+    report["focal"] says how the focal length was found: "measured" (from the
+    shot), "known" (the user's value, trusted), "ambiguous" (the shot can't measure
+    it, so the user's value was kept and should be checked) or "unknown".
+    """
     steps = []
     n0 = len(_camera(clip).tracks)
     if n0 < 8:
-        return {"valid": False, "reason": "too_few_tracks", "steps": steps,
+        return {"valid": False, "reason": "too_few_tracks", "steps": steps, "focal": "unknown",
                 "message": f"Only {n0} tracks; at least 8 are needed."}
-    res = _solve(clip)
+    focal = "known" if focal_known or not refine_lens else "unknown"
+    f_user = clip.tracking.camera.focal_length
+    if refine_lens and not focal_known:
+        # A bad focal guess can make the solve fail outright; measure it if the shot allows.
+        f_meas, focal = _focal_probe(clip, f_user, log)
+        steps.append((f"focal_{focal}", {"valid": f_meas is not None, "error": None}))
+        if f_meas is not None:
+            clip.tracking.camera.focal_length = f_meas
+    res = _solve(clip)  # (the probes leave their own solve on the clip)
     steps.append(("solve", res))
     if res["valid"]:
         # Prune: drop tracks whose error is far above the typical track error.
@@ -86,7 +137,8 @@ def auto_solve(clip, target_error=0.5, prune_factor=3.0, min_tracks=24, max_prun
         if res["valid"] and refine_lens:
             before = _camera_state(clip)
             prev_err = res["error"]
-            r2 = _solve(clip, refine_focal=True, refine_radial=True)
+            # Refine the focal length only when the shot can measure it.
+            r2 = _solve(clip, refine_focal=(focal == "measured"), refine_radial=True)
             f0, f1 = before[0], clip.tracking.camera.focal_length
             sane = r2["valid"] and 0.5 < f1 / f0 < 2.0 and abs(clip.tracking.camera.k1) < 0.5
             if sane and r2["error"] < prev_err * 0.97:
@@ -106,9 +158,11 @@ def auto_solve(clip, target_error=0.5, prune_factor=3.0, min_tracks=24, max_prun
             _solve(clip)  # restore the free-camera solve
     report = dict(res)
     report["steps"] = steps
+    report["focal"] = focal
     report["tracks_used"] = len(_tracks_with_bundles(clip))
-    # Blender can report a "valid" solve built on a handful of tracks. Treat that as
-    # a failure rather than handing the user a camera that is quietly wrong.
+    # Blender can report a "valid" solve built on a handful of tracks, or one whose
+    # points miss their markers by pixels. Treat those as failures rather than
+    # handing the user a camera that is quietly wrong.
     cams = _camera(clip).reconstruction.cameras
     coverage = len(cams) / max(1, clip.frame_duration)
     if res["valid"] and (report["tracks_used"] < 8 or coverage < 0.8):
@@ -116,8 +170,12 @@ def auto_solve(clip, target_error=0.5, prune_factor=3.0, min_tracks=24, max_prun
         report["reason"] = "degenerate"
         report["message"] = (f"Only {report['tracks_used']} tracks and {coverage:.0%} of frames solved; "
                              "the result can't be trusted.")
-    if report.get("reason") == "degenerate":
-        pass
+    elif res["valid"] and res["error"] > max_error:
+        report["valid"] = False
+        report["reason"] = "high_error"
+        report["message"] = (f"The best solve misses its tracks by {res['error']:.1f} px on average; "
+                             "the camera can't be trusted. Check the focal length and sensor width, "
+                             "or mask moving objects.")
     elif not res["valid"]:
         report["reason"] = "solve_failed"
     elif res["error"] > target_error:

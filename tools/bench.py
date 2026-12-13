@@ -15,8 +15,11 @@ guess, no distortion. Shots come from tools/gen_shots.py (<name>.mp4 + <name>_gt
 
 A run is "usable" when Blender reports a valid solve, at least 80% of frames are
 solved, the median camera rotation error is under 1 degree and the position error is
-under 5% of the path (rotation only for tripod shots). The summary is printed as a
-markdown table.
+under 5% of the path (rotation only for tripod shots), after aligning the solve to the
+truth by orientation, scale and offset. The focal length counts as right when it is
+within 5%, or when AutoSolve told the user it could not measure it. The summary is
+printed as a markdown table; its last row counts solves that were wrong but reported
+as fine, the failure that hurts users most.
 """
 import sys, os, json, time, csv, math, types, statistics
 import numpy as np
@@ -28,18 +31,7 @@ from autosolve.core.backends import native as NAT
 from autosolve.core.snapshot import camera_object
 
 FOCAL_GUESS = 35.0
-USABLE = dict(coverage=0.8, rot_deg=1.0, pos_pct=5.0)
-
-
-def umeyama(src, dst):
-    mu_s, mu_d = src.mean(0), dst.mean(0)
-    s, d = src - mu_s, dst - mu_d
-    U, D, Vt = np.linalg.svd(d.T @ s / len(src))
-    Sg = np.eye(3); Sg[2, 2] = np.sign(np.linalg.det(U @ Vt))
-    R = U @ Sg @ Vt
-    var = (s ** 2).sum() / len(src)
-    c = (D * np.diag(Sg)).sum() / var if var > 1e-12 else 1.0
-    return c, R, mu_d - c * R @ mu_s
+USABLE = dict(coverage=0.8, rot_deg=1.0, pos_pct=5.0, focal_pct=5.0)
 
 
 def rot_angle(R):
@@ -61,16 +53,22 @@ def score(clip, gt):
     if len(est_p) < 3:
         return out
     est_p, gt_p = np.array(est_p), np.array(gt_p)
+    # Align the solve to the truth by orientation, then fit scale and offset to the
+    # positions. Aligning by positions alone is ill-posed when the camera travels in a
+    # straight line (push, crane, drone forward): any roll about that line fits, which
+    # showed up as huge rotation errors on solves that were in fact right.
+    M = sum(g @ e.T for g, e in zip(gt_R, est_R))
+    U, _, Vt = np.linalg.svd(M)
+    Sg = np.eye(3); Sg[2, 2] = np.sign(np.linalg.det(U @ Vt))
+    R = U @ Sg @ Vt
     extent = np.linalg.norm(gt_p - gt_p.mean(0), axis=1).max()
     if extent > 0.05:
-        c, R, t = umeyama(est_p, gt_p)
-        al = (c * (R @ est_p.T)).T + t
+        s = (R @ (est_p - est_p.mean(0)).T).T
+        d = gt_p - gt_p.mean(0)
+        c = float((s * d).sum() / max((s * s).sum(), 1e-12))
+        al = c * s + gt_p.mean(0)
         pos_err = float(np.sqrt(((al - gt_p) ** 2).sum(1).mean()) / extent * 100)
     else:  # (almost) no travel: score orientation only
-        M = sum(g @ e.T for g, e in zip(gt_R, est_R))
-        U, _, Vt = np.linalg.svd(M); R = U @ Vt
-        if np.linalg.det(R) < 0:
-            U[:, 2] *= -1; R = U @ Vt
         pos_err = None
     rot = [rot_angle(g.T @ (R @ e)) for g, e in zip(gt_R, est_R)]
     n = len(gt["frames"])
@@ -185,9 +183,11 @@ def main():
                    "focal_mm": round(cam.focal_length, 2), "true_focal_mm": gt.get("lens", 28.0),
                    "k1": round(cam.k1, 4), "true_k1": gt.get("k1", 0.0),
                    "tripod": bool(rep.get("tripod", False)), "seconds": round(time.time() - t0, 1),
-                   "reason": rep.get("reason") or ""}
+                   "focal_status": rep.get("focal", ""), "reason": rep.get("reason") or ""}
             row.update(score(clip, gt))
             row["focal_err_pct"] = round(abs(row["focal_mm"] / row["true_focal_mm"] - 1) * 100, 1)
+            # The focal length is fine if it is close, or if the user was told to check it.
+            row["focal_ok"] = row["focal_err_pct"] <= USABLE["focal_pct"] or row["focal_status"] == "ambiguous"
             row["usable"] = bool(row["valid"] and row["coverage"] >= USABLE["coverage"]
                                  and row.get("rot_err_deg") is not None and row["rot_err_deg"] <= USABLE["rot_deg"]
                                  and (row.get("pos_err_pct") is None or row["pos_err_pct"] <= USABLE["pos_pct"]))
@@ -196,7 +196,7 @@ def main():
                   f"{row['seconds']}s {row['reason'][:60]}", flush=True)
             rows.append(row)
     keys = ["shot", "config", "usable", "valid", "rot_err_deg", "pos_err_pct", "reproj_px", "coverage",
-            "frames_solved", "tracks_used", "focal_mm", "true_focal_mm", "focal_err_pct", "k1", "true_k1",
+            "frames_solved", "tracks_used", "focal_mm", "true_focal_mm", "focal_err_pct", "focal_status", "focal_ok", "k1", "true_k1",
             "tripod", "seconds", "reason"]
     with open(out_csv, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=keys, extrasaction="ignore"); w.writeheader(); w.writerows(rows)
@@ -209,7 +209,9 @@ def summary(rows, configs):
         if not r:
             return "-"
         if r["usable"]:
-            return f"**{r['rot_err_deg']:.2f}°**"
+            tag = "" if r["focal_err_pct"] <= USABLE["focal_pct"] else (
+                " f?" if r["focal_status"] == "ambiguous" else " f✗")
+            return f"**{r['rot_err_deg']:.2f}°**{tag}"
         if r.get("rot_err_deg") is not None and r["valid"]:
             return f"{r['rot_err_deg']:.1f}° (bad)"
         return "failed"
@@ -218,15 +220,15 @@ def summary(rows, configs):
     for s in shots:
         by = {r["config"]: r for r in rows if r["shot"] == s}
         lines.append(f"| {s} | " + " | ".join(cell(by.get(c)) for c in configs) + " |")
-    tot = []
+    tot, silent = [], []
     for c in configs:
         rs = [r for r in rows if r["config"] == c]
         ok = [r for r in rs if r["usable"]]
         med = statistics.median([r["seconds"] for r in rs]) if rs else 0
         tot.append(f"{len(ok)}/{len(rs)} usable, {med:.0f}s median")
+        # Reported as solved, but the camera or the focal length is wrong and nobody was told.
+        bad = [r for r in rs if r["valid"] and (not r["usable"] or not r["focal_ok"])]
+        silent.append(str(len(bad)))
     lines.append("| **Total** | " + " | ".join(tot) + " |")
+    lines.append("| **Wrong but reported as solved** | " + " | ".join(silent) + " |")
     return "\n".join(lines)
-
-
-if __name__ == "__main__":
-    main()

@@ -181,6 +181,32 @@ class AUTOSOLVE_PT_main_panel(Panel):
 
 
 
+
+def _draw_lens(layout, context):
+    """The camera's focal length and sensor width, and whether to trust them."""
+    clip = context.edit_movieclip
+    settings = context.scene.autosolve
+    cam = clip.tracking.camera
+    box = layout.box()
+    row = box.row(align=True)
+    row.prop(cam, "focal_length", text="Focal")
+    row.prop(cam, "sensor_width", text="Sensor")
+    box.prop(settings, "focal_known", text="I know the focal length")
+    if settings.solve_warning:
+        col = box.column(align=True)
+        for i, line in enumerate(_wrap(settings.solve_warning, 42)):
+            col.label(text=line, icon='ERROR' if i == 0 else 'BLANK1')
+
+
+def _wrap(text, width):
+    words, lines, cur = text.split(), [], ""
+    for w in words:
+        if cur and len(cur) + 1 + len(w) > width:
+            lines.append(cur); cur = w
+        else:
+            cur = f"{cur} {w}".strip()
+    return lines + ([cur] if cur else [])
+
 def _draw_classic_pipeline(layout, settings, context):
     """The pre-0.3 pipeline, kept as a fallback until the benchmark retires it."""
     box = layout.box()
@@ -268,6 +294,7 @@ class AUTOSOLVE_PT_phase1_tracking(Panel):
             
             if not settings.is_solving:
                 outer_box.separator()
+                _draw_lens(outer_box, context)
                 _draw_classic_pipeline(outer_box, settings, context)
         
         else:
@@ -294,6 +321,7 @@ class AUTOSOLVE_PT_phase1_tracking(Panel):
             row.operator("autosolve.core_track_solve", text="Re-Track", icon='FILE_REFRESH')
             
             outer_box.separator()
+            _draw_lens(outer_box, context)
             _draw_classic_pipeline(outer_box, settings, context)
 
 

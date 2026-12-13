@@ -191,6 +191,20 @@ class AutoSolveSettings(PropertyGroup):
         options={'SKIP_SAVE'},
     )
     
+    focal_known: BoolProperty(
+        name="Focal Length Known",
+        description="Trust the clip's focal length and sensor width as entered. "
+                    "Turn this on when you know the lens; AutoSolve then won't try to measure it",
+        default=False,
+    )
+
+    solve_warning: StringProperty(
+        name="Solve Warning",
+        description="What to check about the last solve",
+        default="",
+        options={'SKIP_SAVE'},
+    )
+
     point_count: IntProperty(
         name="Point Count",
         description="Number of tracked points with 3D positions",

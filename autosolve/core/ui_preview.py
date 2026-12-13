@@ -145,7 +145,8 @@ class AUTOSOLVE_OT_core_track_solve(Operator):
             snap.clear_tracks()
             n = tracks.write_to_clip(ts, clip, prefix="AS",
                                      tracking_object=clip.tracking.objects[snap.camera_index])
-            rep = solve.auto_solve(clip)
+            settings = _settings(context)
+            rep = solve.auto_solve(clip, focal_known=bool(settings and settings.focal_known))
         except Exception as e:
             snap.restore()
             self.report({"ERROR"}, f"Solve failed ({type(e).__name__}: {e}); the clip was restored")
@@ -156,14 +157,26 @@ class AUTOSOLVE_OT_core_track_solve(Operator):
             restored = True
         else:
             snap.finish()
+        warning = ""
+        if rep["valid"] and rep.get("focal") == "ambiguous":
+            warning = (f"This camera move can't measure the focal length, so "
+                       f"{clip.tracking.camera.focal_length:.1f} mm was assumed. If inserted objects look "
+                       "wrong, enter the real focal length and sensor width, tick 'I know the focal "
+                       "length' and solve again.")
+        elif not rep["valid"]:
+            warning = rep.get("message", "") or "No reliable solve."
         settings = _settings(context)
         if settings:
             settings.has_solve = bool(rep["valid"])
             settings.solve_error = rep["error"] if rep["valid"] else 0.0
             settings.point_count = rep.get("tracks_used", 0) if rep["valid"] else 0
+            settings.solve_warning = warning
+        focal_note = {"measured": " (measured)", "known": " (as entered)",
+                      "ambiguous": " (assumed: check it)"}.get(rep.get("focal"), "")
         if rep["valid"]:
-            self.report({"INFO"}, f"Solved: {rep['error']:.2f} px from {rep['tracks_used']} of {n} tracks, "
-                                  f"focal {clip.tracking.camera.focal_length:.1f} mm")
+            self.report({"WARNING"} if warning else {"INFO"},
+                        f"Solved: {rep['error']:.2f} px from {rep['tracks_used']} of {n} tracks, "
+                        f"focal {clip.tracking.camera.focal_length:.1f} mm{focal_note}")
         elif restored:
             self.report({"WARNING"}, f"No reliable solve ({rep.get('reason')}). {rep.get('message', '')} "
                                      f"Your {snap.track_count} tracks were put back.")
