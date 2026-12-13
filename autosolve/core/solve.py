@@ -46,6 +46,22 @@ def _remove(clip, tracks):
         bpy.ops.clip.delete_track(confirm=False)
 
 
+def _mute(tracks, on):
+    """Mute every marker of the tracks; returns what to undo."""
+    changed = []
+    for t in tracks:
+        for m in t.markers:
+            if m.mute != on:
+                m.mute = on
+                changed.append(m)
+    return changed
+
+
+def _mute_undo(changed):
+    for m in changed:
+        m.mute = not m.mute
+
+
 def _camera_state(clip):
     c = clip.tracking.camera
     return (c.focal_length, c.k1, c.k2, c.k3)
@@ -83,15 +99,15 @@ def _focal_probe(clip, f_user, log):
         f1 = clip.tracking.camera.focal_length
         log(f"  focal probe {f:6.1f} -> {f1:6.1f} mm  error={r.get('error')}")
         if r["valid"] and 0.2 < f1 / f_user < 5.0:
-            runs.append((r["error"], f1))
+            runs.append((r["error"], f1, f))
     _set_camera_state(clip, (f_user, *k))
     if not runs:
-        return None, "unknown"
-    best = min(e for e, _ in runs)
-    good = sorted(f for e, f in runs if e <= best * 1.15)
+        return None, "unknown", None
+    best = min(runs)
+    good = sorted(f for e, f, _ in runs if e <= best[0] * 1.15)
     if len(runs) >= 2 and len(good) >= 2 and good[-1] / good[0] < 1.05:
-        return good[len(good) // 2], "measured"
-    return None, "ambiguous"
+        return good[len(good) // 2], "measured", best
+    return None, "ambiguous", best
 
 
 def auto_solve(clip, target_error=0.5, prune_factor=3.0, min_tracks=24, max_prune_rounds=4,
@@ -108,17 +124,29 @@ def auto_solve(clip, target_error=0.5, prune_factor=3.0, min_tracks=24, max_prun
         return {"valid": False, "reason": "too_few_tracks", "steps": steps, "focal": "unknown",
                 "message": f"Only {n0} tracks; at least 8 are needed."}
     focal = "known" if focal_known or not refine_lens else "unknown"
+    best_probe = None
     f_user = clip.tracking.camera.focal_length
     if refine_lens and not focal_known:
         # A bad focal guess can make the solve fail outright; measure it if the shot allows.
-        f_meas, focal = _focal_probe(clip, f_user, log)
+        f_meas, focal, best_probe = _focal_probe(clip, f_user, log)
         steps.append((f"focal_{focal}", {"valid": f_meas is not None, "error": None}))
         if f_meas is not None:
             clip.tracking.camera.focal_length = f_meas
     res = _solve(clip)  # (the probes leave their own solve on the clip)
     steps.append(("solve", res))
+    if refine_lens and not focal_known and best_probe and (
+            not res["valid"] or res["error"] > 1.5 * best_probe[0]):
+        # libmv's result depends on where it starts: a plain solve can land in a poor
+        # minimum that a probe escaped. Repeat the best probe instead.
+        k = _camera_state(clip)[1:]
+        _set_camera_state(clip, (best_probe[2], *k))
+        res = _solve(clip, refine_focal=True)
+        steps.append(("solve_best_probe", res))
     if res["valid"]:
-        # Prune: drop tracks whose error is far above the typical track error.
+        # Prune: drop tracks whose error is far above the typical track error. Pruned
+        # tracks are muted first, so a round that makes the solve worse (more error, or
+        # frames lost because they relied on those tracks) can be undone exactly.
+        pruned = []
         for rnd in range(max_prune_rounds):
             tr = _tracks_with_bundles(clip)
             errs = [t.average_error for t in tr]
@@ -129,11 +157,19 @@ def auto_solve(clip, target_error=0.5, prune_factor=3.0, min_tracks=24, max_prun
             bad = bad[: max(0, len(tr) - min_tracks)]
             if not bad:
                 break
-            _remove(clip, bad)
-            res = _solve(clip)
-            steps.append((f"prune{rnd + 1} -{len(bad)}", res))
-            if not res["valid"]:
+            muted = _mute(bad, True)
+            r = _solve(clip)
+            steps.append((f"prune{rnd + 1} -{len(bad)}", r))
+            if not r["valid"] or r["error"] > res["error"] * 1.1 or r["cameras"] < res["cameras"]:
+                _mute_undo(muted)
+                res = _solve(clip)
+                steps.append(("prune_undone", res))
                 break
+            pruned += bad
+            res = r
+        if pruned:
+            # Deleting tracks whose markers are all muted doesn't change the solve.
+            _remove(clip, pruned)
         if res["valid"] and refine_lens:
             before = _camera_state(clip)
             prev_err = res["error"]

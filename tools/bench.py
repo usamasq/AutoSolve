@@ -188,6 +188,10 @@ def main():
             row["focal_err_pct"] = round(abs(row["focal_mm"] / row["true_focal_mm"] - 1) * 100, 1)
             # The focal length is fine if it is close, or if the user was told to check it.
             row["focal_ok"] = row["focal_err_pct"] <= USABLE["focal_pct"] or row["focal_status"] == "ambiguous"
+            # The Core operator warns about these (see ui_preview._finish).
+            loose_px = max(1.0, clip.size[1] / 1080)
+            row["warned"] = bool(row["valid"] and (row["focal_status"] == "ambiguous"
+                                                    or (row["reproj_px"] or 0) > loose_px))
             row["usable"] = bool(row["valid"] and row["coverage"] >= USABLE["coverage"]
                                  and row.get("rot_err_deg") is not None and row["rot_err_deg"] <= USABLE["rot_deg"]
                                  and (row.get("pos_err_pct") is None or row["pos_err_pct"] <= USABLE["pos_pct"]))
@@ -196,7 +200,7 @@ def main():
                   f"{row['seconds']}s {row['reason'][:60]}", flush=True)
             rows.append(row)
     keys = ["shot", "config", "usable", "valid", "rot_err_deg", "pos_err_pct", "reproj_px", "coverage",
-            "frames_solved", "tracks_used", "focal_mm", "true_focal_mm", "focal_err_pct", "focal_status", "focal_ok", "k1", "true_k1",
+            "frames_solved", "tracks_used", "focal_mm", "true_focal_mm", "focal_err_pct", "focal_status", "focal_ok", "warned", "k1", "true_k1",
             "tripod", "seconds", "reason"]
     with open(out_csv, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=keys, extrasaction="ignore"); w.writeheader(); w.writerows(rows)
@@ -213,7 +217,7 @@ def summary(rows, configs):
                 " f?" if r["focal_status"] == "ambiguous" else " f✗")
             return f"**{r['rot_err_deg']:.2f}°**{tag}"
         if r.get("rot_err_deg") is not None and r["valid"]:
-            return f"{r['rot_err_deg']:.1f}° (bad)"
+            return f"{r['rot_err_deg']:.1f}° ({'warned' if r['warned'] else 'bad'})"
         return "failed"
     shots = sorted({r["shot"] for r in rows})
     lines = ["| Shot | " + " | ".join(configs) + " |", "| --- |" + " --- |" * len(configs)]
@@ -226,9 +230,9 @@ def summary(rows, configs):
         ok = [r for r in rs if r["usable"]]
         med = statistics.median([r["seconds"] for r in rs]) if rs else 0
         tot.append(f"{len(ok)}/{len(rs)} usable, {med:.0f}s median")
-        # Reported as solved, but the camera or the focal length is wrong and nobody was told.
-        bad = [r for r in rs if r["valid"] and (not r["usable"] or not r["focal_ok"])]
+        # Reported as solved, but the camera or the focal length is wrong and the user wasn't warned.
+        bad = [r for r in rs if r["valid"] and not r["warned"] and (not r["usable"] or not r["focal_ok"])]
         silent.append(str(len(bad)))
     lines.append("| **Total** | " + " | ".join(tot) + " |")
-    lines.append("| **Wrong but reported as solved** | " + " | ".join(silent) + " |")
+    lines.append("| **Wrong with no warning** | " + " | ".join(silent) + " |")
     return "\n".join(lines)

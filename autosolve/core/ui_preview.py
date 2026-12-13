@@ -158,8 +158,13 @@ class AUTOSOLVE_OT_core_track_solve(Operator):
         else:
             snap.finish()
         warning = ""
+        loose_px = 1.0 * max(1.0, clip.size[1] / 1080)  # 1 px at 1080p, scaled with resolution
+        if rep["valid"] and rep["error"] > loose_px:
+            warning = (f"The solve misses its tracks by {rep['error']:.2f} px on average, which is high: "
+                       "the camera may drift. Moving objects, reflections or a wrong focal length are "
+                       "the usual causes. ")
         if rep["valid"] and rep.get("focal") == "ambiguous":
-            warning = (f"This camera move can't measure the focal length, so "
+            warning += (f"This camera move can't measure the focal length, so "
                        f"{clip.tracking.camera.focal_length:.1f} mm was assumed. If inserted objects look "
                        "wrong, enter the real focal length and sensor width, tick 'I know the focal "
                        "length' and solve again.")
