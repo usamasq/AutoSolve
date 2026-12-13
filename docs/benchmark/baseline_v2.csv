@@ -1,0 +1,93 @@
+shot,config,usable,valid,rot_err_deg,pos_err_pct,reproj_px,coverage,frames_solved,tracks_used,focal_mm,true_focal_mm,focal_err_pct,k1,true_k1,tripod,seconds,reason
+cine_dolly_50mm,native_plain,False,True,162.842,33.74,8.448,1.0,60,24,35.0,50,30.0,0.0,0.0,False,0.9,
+cine_dolly_50mm,native_auto,False,True,162.835,33.74,8.448,1.0,60,24,35.0,50,30.0,0.0,0.0,False,2.7,above_target
+cine_dolly_50mm,classic,False,True,5.035,8.11,0.826,0.983,59,11,35.0,50,30.0,0.0,0.0,False,2.3,"Solved: 11 tracks, 0.83px error"
+cine_dolly_50mm,core,True,True,0.669,0.11,0.369,1.0,60,155,49.89,50,0.2,-0.009,0.0,False,27.1,
+cine_slide_85mm,native_plain,False,False,,,,0.0,0,0,35.0,85,58.8,0.0,0.0,False,0.1,
+cine_slide_85mm,native_auto,False,False,,,,0.0,0,,35.0,85,58.8,0.0,0.0,False,0.1,too_few_tracks
+cine_slide_85mm,classic,False,True,,,0.0,0.0,0,0,35.0,85,58.8,0.0,0.0,False,13.2,Solve failed or poor quality - retrying with more markers and learned behavior; Solve failed - check camera focal length and lens distortion
+cine_slide_85mm,core,False,True,89.138,58.71,9.851,1.0,60,147,35.0,85,58.8,0.0,0.0,True,2.3,above_target
+clean_blur,native_plain,False,True,133.472,57.16,30.95,1.0,48,15,35.0,28.0,25.0,0.0,0.0,False,0.5,
+clean_blur,native_auto,False,True,135.612,57.23,28.238,1.0,48,15,35.0,28.0,25.0,0.0,0.0,False,0.7,above_target
+clean_blur,classic,False,True,144.407,36.65,26.291,0.979,47,15,35.0,28.0,25.0,0.0,0.0,False,3.0,"Solved: 15 tracks, 26.29px error"
+clean_blur,core,True,True,0.78,0.52,0.387,1.0,48,146,28.41,28.0,1.5,-0.0056,0.0,False,12.9,
+clean_dolly,native_plain,False,True,144.469,17.73,4.294,0.617,37,23,35.0,28.0,25.0,0.0,0.0,False,0.5,
+clean_dolly,native_auto,False,False,144.469,17.73,3.712,0.617,37,23,35.0,28.0,25.0,0.0,0.0,False,1.2,degenerate
+clean_dolly,classic,False,True,6.609,1.48,0.285,1.0,60,15,35.0,28.0,25.0,0.0,0.0,False,4.3,"Solved: 15 tracks, 0.29px error"
+clean_dolly,core,True,True,0.392,0.61,0.417,1.0,60,147,29.23,28.0,4.4,0.0459,0.0,False,20.9,
+clean_handheld,native_plain,False,True,49.051,26.81,4.039,0.883,53,22,35.0,28.0,25.0,0.0,0.0,False,0.7,
+clean_handheld,native_auto,False,True,49.051,26.81,4.039,0.883,53,22,35.0,28.0,25.0,0.0,0.0,False,1.7,above_target
+clean_handheld,classic,False,True,86.889,18.85,7.775,1.0,60,16,35.0,28.0,25.0,0.0,0.0,False,4.0,"Solved: 16 tracks, 7.77px error"
+clean_handheld,core,True,True,0.644,0.19,0.286,1.0,60,154,28.77,28.0,2.8,0.0984,0.0,False,12.3,
+clean_lowtex,native_plain,False,False,,,,0.0,0,0,35.0,28.0,25.0,0.0,0.0,False,0.2,
+clean_lowtex,native_auto,False,False,,,,0.0,0,,35.0,28.0,25.0,0.0,0.0,False,0.2,too_few_tracks
+clean_lowtex,classic,False,True,,,0.0,0.0,0,2,35.0,28.0,25.0,0.0,0.0,False,4.7,Pre-solve issues: Too few valid tracks: 8 (need 12+); Pre-solve issues: Too few valid tracks: 8 (need 12+); Pre-solve issues: Too few valid tracks: 8 (need 12+); Pre-solve issues: Too few valid tracks
+clean_lowtex,core,False,True,1.161,1.17,0.243,1.0,60,75,27.62,28.0,1.4,0.1051,0.0,False,5.0,
+clean_orbit,native_plain,False,True,162.558,58.45,29.752,1.0,72,28,35.0,28.0,25.0,0.0,0.0,False,0.6,
+clean_orbit,native_auto,False,False,168.09,56.94,11.689,0.542,39,24,35.0,28.0,25.0,0.0,0.0,False,1.0,degenerate
+clean_orbit,classic,False,True,157.035,6.96,8.283,1.0,72,10,35.0,28.0,25.0,0.0,0.0,False,3.1,"Solved: 10 tracks, 8.28px error"
+clean_orbit,core,True,True,0.435,0.1,0.654,1.0,72,152,27.84,28.0,0.6,0.0234,0.0,False,11.5,above_target
+clean_tripod,native_plain,False,True,2.172,,4.264,1.0,60,14,35.0,28.0,25.0,0.0,0.0,False,0.6,
+clean_tripod,native_auto,False,True,1.999,,3.228,1.0,60,19,35.0,28.0,25.0,0.0,0.0,True,0.7,above_target
+clean_tripod,classic,False,True,1.831,,1.124,0.967,58,32,35.0,28.0,25.0,0.0,0.0,False,2.4,"Solved: 32 tracks, 1.12px error"
+clean_tripod,core,True,True,0.05,,0.182,1.0,60,158,33.56,28.0,19.9,0.1276,0.0,False,4.1,
+drone_forward,native_plain,False,True,125.612,0.66,0.487,0.694,50,21,35.0,20,75.0,0.0,-0.02,False,0.6,
+drone_forward,native_auto,False,False,125.612,0.66,0.487,0.694,50,21,35.0,20,75.0,0.0,-0.02,False,1.2,degenerate
+drone_forward,classic,False,True,146.262,52.7,30.072,0.889,64,16,35.0,20,75.0,0.0,-0.02,False,2.6,"Solved: 16 tracks, 30.07px error"
+drone_forward,core,False,True,32.136,0.18,0.322,1.0,72,156,22.08,20,10.4,-0.013,-0.02,False,21.5,
+drone_orbit,native_plain,False,True,103.36,15.46,19.648,1.0,72,38,35.0,20,75.0,0.0,-0.02,False,1.3,
+drone_orbit,native_auto,False,False,37.29,6.19,0.59,0.444,32,36,35.0,20,75.0,0.0,-0.02,False,2.6,degenerate
+drone_orbit,classic,False,True,32.587,11.5,1.562,1.0,72,12,35.0,20,75.0,0.0,-0.02,False,2.9,"Solved: 12 tracks, 1.56px error"
+drone_orbit,core,True,True,0.602,0.25,0.725,1.0,72,160,20.14,20,0.7,-0.0612,-0.02,False,72.1,above_target
+gimbal_crane,native_plain,False,True,159.314,14.24,6.532,1.0,60,16,35.0,35,0.0,0.0,0.0,False,0.9,
+gimbal_crane,native_auto,False,True,134.768,28.17,7.91,1.0,60,16,35.0,35,0.0,0.0,0.0,False,2.5,above_target
+gimbal_crane,classic,False,True,109.833,37.33,4.97,0.983,59,12,35.0,35,0.0,0.0,0.0,False,2.3,"Solved: 12 tracks, 4.97px error"
+gimbal_crane,core,False,True,126.15,0.23,0.328,1.0,60,152,35.0,35,0.0,0.0,0.0,False,10.5,
+gimbal_push,native_plain,False,True,171.912,10.79,4.596,0.983,59,28,35.0,28,25.0,0.0,0.0,False,0.7,
+gimbal_push,native_auto,False,True,87.311,58.68,27.999,1.0,60,28,35.0,28,25.0,0.0,0.0,True,1.5,above_target
+gimbal_push,classic,False,True,25.241,0.35,0.493,1.0,60,12,35.0,28,25.0,0.0,0.0,False,2.6,"Solved: 12 tracks, 0.49px error"
+gimbal_push,core,False,True,4.468,0.18,0.259,1.0,60,138,35.0,28,25.0,0.0,0.0,False,13.9,
+hard_lowtex,native_plain,False,False,,,,0.0,0,0,35.0,28.0,25.0,0.0,0.0,False,0.2,
+hard_lowtex,native_auto,False,False,,,,0.0,0,,35.0,28.0,25.0,0.0,0.0,False,0.3,too_few_tracks
+hard_lowtex,classic,False,True,12.723,30.23,3.415,0.983,59,16,35.0,28.0,25.0,0.0,0.0,False,1.6,"Solved: 16 tracks, 3.42px error"
+hard_lowtex,core,False,True,157.491,5.7,1.066,1.0,60,76,35.0,28.0,25.0,0.0,0.0,False,3.8,above_target
+hard_movers,native_plain,False,True,152.757,58.77,75.625,0.717,43,21,35.0,28.0,25.0,0.0,0.0,False,0.7,
+hard_movers,native_auto,False,True,88.383,58.71,63.32,1.0,60,41,35.0,28.0,25.0,0.0,0.0,True,1.2,above_target
+hard_movers,classic,False,True,,,0.0,0.0,0,4,35.0,28.0,25.0,0.0,0.0,False,4.4,Solve failed or poor quality - retrying with more markers and learned behavior; Solve failed - check camera focal length and lens distortion
+hard_movers,core,False,True,2.971,7.04,2.761,1.0,60,157,35.0,28.0,25.0,0.0,0.0,False,19.6,above_target
+hard_nodal_pan,native_plain,True,True,0.081,,0.535,1.0,60,21,35.0,35,0.0,0.0,0.0,False,0.9,
+hard_nodal_pan,native_auto,True,True,0.085,,0.532,1.0,60,21,35.0,35,0.0,0.0,0.0,False,1.8,above_target
+hard_nodal_pan,classic,True,True,0.05,,0.155,0.967,58,50,35.0,35,0.0,0.0,0.0,False,2.6,"Solved: 50 tracks, 0.15px error"
+hard_nodal_pan,core,True,True,0.053,,0.14,1.0,60,152,35.0,35,0.0,0.0,0.0,False,9.3,
+hard_short,native_plain,False,True,42.348,25.6,19.673,1.0,16,31,35.0,28.0,25.0,0.0,0.0,False,0.2,
+hard_short,native_auto,False,False,4.045,1.9,1.359,0.75,12,24,18.73,28.0,33.1,0.1883,0.0,False,0.4,degenerate
+hard_short,classic,False,False,,,,0.0,0,0,35.0,28.0,25.0,0.0,0.0,False,6.9,Solve failed - footage may be too difficult (try Robust Mode or adjust settings)
+hard_short,core,True,True,0.141,0.33,0.334,1.0,16,53,28.79,28.0,2.8,-0.0725,0.0,False,0.7,
+hard_tiny_move,native_plain,False,True,12.833,2.83,0.104,1.0,60,22,35.0,35,0.0,0.0,0.0,False,0.7,
+hard_tiny_move,native_auto,False,True,7.611,2.9,0.1,1.0,60,22,35.42,35,1.2,-0.3206,0.0,False,1.0,
+hard_tiny_move,classic,False,True,168.143,2.82,0.214,1.0,60,55,35.0,35,0.0,0.0,0.0,False,3.1,"Solved: 55 tracks, 0.21px error"
+hard_tiny_move,core,False,True,136.058,0.58,0.125,1.0,60,157,35.0,35,0.0,0.0,0.0,False,44.8,
+hard_whip_blur,native_plain,False,True,34.892,14.71,11.442,1.0,48,25,35.0,28.0,25.0,0.0,0.0,False,0.6,
+hard_whip_blur,native_auto,False,True,85.345,58.84,32.961,1.0,48,24,35.0,28.0,25.0,0.0,0.0,True,1.5,above_target
+hard_whip_blur,classic,False,False,,,,0.0,0,0,35.0,28.0,25.0,0.0,0.0,False,5.8,Solve failed - footage may be too difficult (try Robust Mode or adjust settings)
+hard_whip_blur,core,True,True,0.233,0.17,0.345,1.0,48,146,28.4,28.0,1.4,-0.015,0.0,False,14.8,
+phone_handheld,native_plain,False,True,84.496,10.14,3.537,1.0,60,24,35.0,26,34.6,0.0,-0.05,False,0.7,
+phone_handheld,native_auto,False,True,84.496,10.14,3.537,1.0,60,24,35.0,26,34.6,0.0,-0.05,False,2.0,above_target
+phone_handheld,classic,False,True,2.059,1.92,0.463,1.0,60,12,35.0,26,34.6,0.0,-0.05,False,2.3,"Solved: 12 tracks, 0.46px error"
+phone_handheld,core,True,True,0.396,0.32,0.372,1.0,60,160,26.95,26,3.7,-0.0345,-0.05,False,7.3,
+phone_lowlight,native_plain,False,True,55.43,11.61,0.488,0.633,38,17,35.0,26,34.6,0.0,-0.05,False,0.5,
+phone_lowlight,native_auto,False,False,55.43,11.61,0.488,0.633,38,17,35.0,26,34.6,0.0,-0.05,False,0.9,degenerate
+phone_lowlight,classic,False,True,173.68,20.93,2.383,1.0,60,12,35.0,26,34.6,0.0,-0.05,False,3.3,"Solved: 12 tracks, 2.38px error"
+phone_lowlight,core,False,True,85.354,57.76,13.548,1.0,60,112,35.0,26,34.6,0.0,-0.05,True,3.7,above_target
+phone_pan,native_plain,False,True,2.564,,0.409,1.0,60,22,35.0,24,45.8,0.0,-0.06,False,0.5,
+phone_pan,native_auto,True,True,0.405,,0.137,1.0,60,22,34.03,24,41.8,0.1786,-0.06,False,0.6,
+phone_pan,classic,False,True,3.332,,0.282,1.0,60,28,35.0,24,45.8,0.0,-0.06,False,3.2,"Solved: 28 tracks, 0.28px error"
+phone_pan,core,True,True,0.119,,0.196,1.0,60,159,27.51,24,14.6,0.0114,-0.06,False,13.1,
+phone_people,native_plain,False,True,61.83,14.12,6.464,0.75,45,28,35.0,24,45.8,0.0,-0.06,False,0.5,
+phone_people,native_auto,False,False,162.125,10.13,6.895,0.75,45,24,35.0,24,45.8,0.0,-0.06,False,0.9,degenerate
+phone_people,classic,False,True,94.586,4.67,2.169,1.0,60,9,35.0,24,45.8,0.0,-0.06,False,2.0,"Solved: 9 tracks, 2.17px error"
+phone_people,core,True,True,0.87,0.18,0.317,1.0,60,131,24.55,24,2.3,-0.0356,-0.06,False,9.5,
+phone_walk,native_plain,False,True,62.237,19.79,3.279,0.833,50,14,35.0,24,45.8,0.0,-0.06,False,0.4,
+phone_walk,native_auto,False,True,62.237,19.79,3.279,0.833,50,14,35.0,24,45.8,0.0,-0.06,False,0.5,above_target
+phone_walk,classic,False,True,2.754,2.05,0.475,1.0,60,37,35.0,24,45.8,0.0,-0.06,False,3.3,"Solved: 37 tracks, 0.48px error"
+phone_walk,core,False,True,1.551,0.35,0.381,1.0,60,160,23.98,24,0.1,0.0335,-0.06,False,5.8,
