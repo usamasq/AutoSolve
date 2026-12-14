@@ -90,6 +90,33 @@ With that:
 Wrong with no warning goes to 2: `phone_lowlight` as before, and `drone_forward`,
 which became usable (0.11° rotation error) with its focal length 8% off.
 
+## Real footage (2026-12-14)
+
+Eight clips from Pexels (`tools/fetch_pexels.py`), checked with `tools/real_check.py`,
+which draws the floor grid and the example cube over four frames: on a good solve they
+stay put. No ground truth, so this is judged by eye.
+
+| Clip | Frames | Result | Error | Solve |
+|---|---|---|---|---|
+| 38834555 walk down a paved path | 183 | solved, sticks | 0.12 px | 42 s |
+| 7347885 interior, tiled floor | 399 | solved, sticks | 0.25 px | 34 s |
+| 27684883 park road, wide lens | 342 | solved, sticks | 0.84 px | 26 s |
+| 31303944 drone over houses | 379 | solved | 0.36-0.75 px | 118 s |
+| 37396050 handheld, camera in hand in front | 152 | solved, floor unclear | 0.15 px | 32 s |
+| 4101528 shaky street, 4 s | 100 | refused: 65% of frames solved | | 2.5 s |
+| 5921059 dash cam with traffic | 338 | refused: 20 px | | 4 s |
+| 40273770 park stroll, portrait | 216 | refused: 5.7 px | | 5 s |
+
+Found:
+- The floor went onto tree tops, clouds or a building front on 3 of the 5 solves;
+  fixed (see the changelog). The drone's floor is now level but on the far town.
+- The focal length came out "ambiguous" on all eight, so the solve kept Blender's
+  24 mm. Real lenses vary, and a wrong focal bends the scene; next to look at.
+- Solves take 26-118 s, slower than on the synthetic shots (7 s median), and the
+  drone shot gave 0.36 px one run and 0.75 px the next.
+- The refusals are honest (no wrong camera handed over), but the dash cam and the
+  portrait stroll are shots After Effects users would expect to track.
+
 ## History
 
 The first baseline (commit 5718b68) aligned solves to the truth by camera position

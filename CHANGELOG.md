@@ -53,6 +53,11 @@ later.
   own OpenCV. Nothing else to install.
 
 ### Fixed
+- Create 3D Scene put the floor on tree tops, clouds, a hedge or a building front on
+  real footage (3 of 5 test clips from Pexels). The floor is now found only among
+  points below the camera, weighs near points more, and must sit level sideways. On
+  the synthetic shots it is within 5 degrees of the true floor on 21 of 23, up from
+  16; the two left are tripod shots with no depth to find a floor in.
 - Pruning (in 0.3 test builds) could crash Blender, or leave tracks muted, when it
   undid a round: it wrote to markers through references a solve had made stale.
 

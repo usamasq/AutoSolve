@@ -55,11 +55,10 @@ def check_render_ready():
     sc = bpy.context.scene
     obj = snapshot.camera_object(clip)[1]
     cams = list(obj.reconstruction.cameras)
-    heights = []
-    for c in cams[::4]:
-        sc.frame_set(c.frame)
-        heights.append(sc.camera.matrix_world.translation.z)
-    h = float(np.median(heights))
+    # The same frames Create 3D Scene measures: on a crane move the height changes, so
+    # another sample of frames has another median.
+    zs = sorted(m.translation.z for m in SC._camera_positions(sc, clip))
+    h = float(zs[len(zs) // 2])
     print(f"camera height: {h:.2f} m")
     assert abs(h - SC.EYE_HEIGHT) < 0.05, h
     cube = sc.objects["Cube"]
@@ -94,6 +93,7 @@ def check_render_ready():
         # Windows runners (no Vulkan, broken OpenGL fallback). Linux and macOS render.
         print("render check skipped on Windows CI")
         return
+    sc.frame_set(cams[0].frame)  # where the cube was checked to be in view
     sc.render.resolution_percentage = 25
     sc.cycles.samples, sc.cycles.use_denoising = 16, False
     out = os.path.join(bpy.app.tempdir, "autosolve_render_%s.png")

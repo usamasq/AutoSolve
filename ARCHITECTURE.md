@@ -78,6 +78,9 @@ Three rules guide changes:
 
 - **`operators.py`**: Create 3D Scene and Apply Smoothing.
   - Create 3D Scene: `core/floor.py` finds the ground plane among the solved points
+    (RANSAC over points at least 2 degrees below the cameras, nearer points weighted
+    more, inliers within 2% of their distance, normal within 35 degrees of the
+    cameras' up and 10 of square to their right, cameras clearly above it)
     (unless the user selected 3 tracks), Blender's Setup Tracking Scene builds the
     camera, compositor and layers, and `core/scene.py` makes it render-ready: scale to
     a 1.6 m camera height, an example cube on tracked floor in view, a ground sized to

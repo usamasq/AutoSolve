@@ -4,14 +4,17 @@
 Blender's solve comes out in the first camera's frame, so a new scene is tilted by
 however the camera was held (22-27 degrees on the benchmark shots). This finds the
 largest plane among the solved points that lies roughly level under the cameras:
-the camera's average 'up' tells floor from walls and ceilings. It then sets that
+the camera's average 'up' tells floor from walls and ceilings. Only points below the
+cameras (2 degrees or more) take part, and nearer points weigh more (their depth is better measured). It then sets that
 plane as the floor (Set Floor) and its centre as the origin (Set Origin).
 """
 import numpy as np
 import bpy
 
 MAX_TILT_DEG = 35.0   # a floor's normal is within this of the cameras' average up
+MAX_ROLL_DEG = 10.0   # cameras are held level sideways: the floor's normal is square to their right
 MIN_INLIERS = 6
+MIN_DIP = np.sin(np.radians(2.0))  # floor points lie this far below the cameras' level
 
 
 def _camera_obj(clip):
@@ -31,36 +34,58 @@ def find_floor(clip, iterations=600, seed=0):
     mats = [np.array([list(r) for r in c.matrix]) for c in rec.cameras]
     up = np.mean([m[:3, 1] for m in mats], axis=0)  # camera local +Y in the solve's frame
     up /= np.linalg.norm(up)
+    right = np.mean([m[:3, 0] for m in mats], axis=0)
+    right /= np.linalg.norm(right)
+    sin_roll = np.sin(np.radians(MAX_ROLL_DEG))
     centers = np.array([m[:3, 3] for m in mats])
-    scale = np.median(np.linalg.norm(X - centers.mean(0), axis=1))
-    thresh = 0.02 * scale
+    C = centers.mean(0)
+    dist = np.linalg.norm(X - C, axis=1)
+    # Only points seen at least 2 degrees below the cameras can be floor: on real
+    # footage, tree tops, clouds and upper floors of buildings otherwise make planes
+    # that pass the tilt check, and points near the horizon have the least reliable depth.
+    cand = np.flatnonzero((X - C) @ up < -MIN_DIP * dist)
+    if len(cand) < MIN_INLIERS:
+        return None
+    scale = np.median(dist[cand])
+    thresh = 0.02 * dist  # depth is measured relative to distance: near points must fit closer
+    # Nearer points count more: their depth is measured far better than a distant
+    # treeline's, which can line up with anything.
+    w = 1.0 / np.maximum(dist / scale, 0.25)
     cos_tilt = np.cos(np.radians(MAX_TILT_DEG))
     rng = np.random.default_rng(seed)
-    best = None
+    best, best_n, best_score = None, None, 0.0
     for _ in range(iterations):
-        p = X[rng.choice(len(X), 3, replace=False)]
+        p = X[rng.choice(cand, 3, replace=False, p=w[cand] / w[cand].sum())]
         n = np.cross(p[1] - p[0], p[2] - p[0])
         if np.linalg.norm(n) < 1e-12:
             continue
         n /= np.linalg.norm(n)
         if abs(n @ up) < cos_tilt:
             continue  # a wall or a slope, not the floor
-        d = np.abs((X - p[0]) @ n)
-        inl = np.flatnonzero(d < thresh)
+        if abs(n @ right) > sin_roll:
+            continue  # leans sideways: the camera would have to be rolled
         # The floor is below the cameras: they sit on the 'up' side of it.
-        side = np.sign(n @ up) * ((centers.mean(0) - p[0]) @ n)
+        side = np.sign(n @ up) * ((C - p[0]) @ n)
         if side <= 0:
             continue
-        if best is None or len(inl) > len(best):
-            best = inl
-    if best is None or len(best) < max(MIN_INLIERS, 0.1 * len(X)):
+        inl = cand[np.abs((X[cand] - p[0]) @ n) < thresh[cand]]
+        if len(inl) < MIN_INLIERS or side < MIN_DIP * np.median(dist[inl]):
+            continue  # the cameras would be barely above it: a far band of points, not the ground
+        score = w[inl].sum()
+        if score > best_score:
+            best, best_n, best_score = inl, n, score
+    if best is None or len(best) < max(MIN_INLIERS, 0.1 * len(cand)):
         return None
     P = X[best]
     names = [tracks[b].name for b in best]
     # Set Floor takes exactly three points. Of well-spread triples, use the one whose
-    # plane agrees best with a least-squares fit through every floor point.
+    # plane agrees best with a least-squares fit through every floor point, unless that
+    # fit breaks the rules the search kept to (a few points of a hedge next to the
+    # path can tip it): then with the plane the search found.
     c = P.mean(0)
     n_fit = np.linalg.svd(P - c)[2][2]
+    if abs(n_fit @ up) < cos_tilt or abs(n_fit @ right) > sin_roll:
+        n_fit = best_n
 
     def area(t):
         return np.linalg.norm(np.cross(P[t[1]] - P[t[0]], P[t[2]] - P[t[0]])) / 2
