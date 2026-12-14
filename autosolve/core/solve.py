@@ -14,10 +14,28 @@ def _camera(clip):
     return next(o for o in clip.tracking.objects if o.is_camera)
 
 
-def _solve(clip, tripod=False, refine_focal=False, refine_radial=False, keyframes=True):
+class _Keyframes:
+    """Blender's automatic keyframe selection is most of a solve's cost (6.1 s of 6.4 s on
+    a 60-frame shot). The frames it picks depend on the focal length it starts from: a
+    badly wrong one can pick two neighbouring frames, and the solve never recovers. So
+    each focal-probe start selects its own keyframes, and every solve after the probe
+    reuses the best probe's (libmv stores them on the tracking object)."""
+
+    def __init__(self, clip, reuse=True, chosen=False):
+        self.clip, self.reuse, self.chosen = clip, reuse, chosen
+
+    def use_selection(self):
+        return not (self.reuse and self.chosen)
+
+    def solved(self, valid, tripod):
+        if valid and not tripod:
+            self.chosen = True
+
+
+def _solve(clip, tripod=False, refine_focal=False, refine_radial=False, kf=None):
     s = clip.tracking.settings
     s.use_tripod_solver = tripod
-    s.use_keyframe_selection = keyframes and not tripod
+    s.use_keyframe_selection = (kf is None or kf.use_selection()) and not tripod
     s.refine_intrinsics_focal_length = refine_focal
     s.refine_intrinsics_radial_distortion = refine_radial
     s.refine_intrinsics_principal_point = False
@@ -28,6 +46,8 @@ def _solve(clip, tripod=False, refine_focal=False, refine_radial=False, keyframe
         except RuntimeError as e:
             return {"valid": False, "error": None, "message": str(e).strip()}
     r = _camera(clip).reconstruction
+    if kf is not None:
+        kf.solved(r.is_valid, tripod)
     return {"valid": bool(r.is_valid), "error": float(r.average_error) if r.is_valid else None,
             "cameras": len(r.cameras)}
 
@@ -36,10 +56,10 @@ def _tracks_with_bundles(clip):
     return [t for t in _camera(clip).tracks if t.has_bundle]
 
 
-def _remove(clip, tracks):
+def _remove(clip, names):
     obj = _camera(clip)
     clip.tracking.active_object_index = list(clip.tracking.objects).index(obj)
-    names = {t.name for t in tracks}
+    names = set(names)
     for t in obj.tracks:
         t.select = t.name in names
     with clip_editor(clip):
@@ -47,19 +67,27 @@ def _remove(clip, tracks):
 
 
 def _mute(tracks, on):
-    """Mute every marker of the tracks; returns what to undo."""
+    """Mute (or unmute) every marker of the tracks; returns what to undo.
+
+    The undo record holds track names and frames, never the markers themselves: a solve
+    can reallocate Blender's marker arrays, and writing through a marker reference kept
+    across a solve corrupts memory and crashes Blender."""
     changed = []
     for t in tracks:
         for m in t.markers:
             if m.mute != on:
                 m.mute = on
-                changed.append(m)
+                changed.append((t.name, m.frame, on))
     return changed
 
 
-def _mute_undo(changed):
-    for m in changed:
-        m.mute = not m.mute
+def _mute_undo(changed, clip=None, obj=None):
+    obj = obj or _camera(clip)
+    for name, frame, on in changed:
+        t = obj.tracks.get(name)
+        m = t.markers.find_frame(frame, exact=True) if t else None
+        if m is not None:
+            m.mute = not on
 
 
 def _camera_state(clip):
@@ -77,7 +105,23 @@ def _equiv(clip, mm35):
     return mm35 * clip.tracking.camera.sensor_width / 36.0
 
 
-def _focal_probe(clip, f_user, log):
+def _select_keyframes(clip, message):
+    """Have Blender pick keyframes (a generator step). Selection cost grows with the
+    number of tracks (6.1 s with 160, 1.8 s with 60 on a 60-frame shot), so it runs on
+    the longest tracks only; solves after it use all tracks on those keyframes."""
+    obj = _camera(clip)
+    subset = sorted(obj.tracks, key=lambda t: -len(t.markers))[:SELECT_TRACKS]
+    keep = {t.name for t in subset}
+    muted = _mute([t for t in obj.tracks if t.name not in keep], True)
+    try:
+        yield message
+        r = _solve(clip, kf=_Keyframes(clip))
+    finally:
+        _mute_undo(muted, clip)
+    return r["valid"]
+
+
+def _focal_probe(clip, f_user, log):  # a generator: see solve_steps
     """Refine the focal length from several starting points.
 
     Many camera moves (a push-in, a slow slide, a pan) do not pin down the focal
@@ -93,26 +137,44 @@ def _focal_probe(clip, f_user, log):
             starts.append(f)
     k = _camera_state(clip)[1:]
 
-    def refine_from(f):
+    obj = _camera(clip)
+
+    def refine_from(f, keys=None):
+        """keys: reuse these keyframes; None: select them for this start."""
         _set_camera_state(clip, (f, *k))
-        r = _solve(clip, refine_focal=True)
+        if keys:
+            obj.keyframe_a, obj.keyframe_b = keys
+        elif (yield from _select_keyframes(clip, "Measuring the lens")):
+            keys = (obj.keyframe_a, obj.keyframe_b)
+        _set_camera_state(clip, (f, *k))
+        yield "Measuring the lens"
+        r = _solve(clip, refine_focal=True, kf=_Keyframes(clip, chosen=bool(keys)))
         f1 = clip.tracking.camera.focal_length
         log(f"  focal probe {f:6.1f} -> {f1:6.1f} mm  error={r.get('error')}")
-        return (r["error"], f1, f) if r["valid"] and 0.2 < f1 / f_user < 5.0 else None
+        keys = (obj.keyframe_a, obj.keyframe_b)
+        return (r["error"], f1, f, keys) if r["valid"] and 0.2 < f1 / f_user < 5.0 else None
 
     def decide(runs):
         best = min(runs)
-        good = sorted(f for e, f, _ in runs if e <= best[0] * 1.15)
+        good = sorted(r[1] for r in runs if r[0] <= best[0] * 1.15)
         return best, good, len(runs) >= 2 and len(good) >= 2 and good[-1] / good[0] < AGREE
 
-    runs = [r for r in map(refine_from, starts) if r]
+    runs = []
+    for f in starts:
+        r = yield from refine_from(f)
+        if r:
+            runs.append(r)
     if runs:
         best, good, agree = decide(runs)
         if not agree and len(good) >= 2 and good[-1] / good[0] < 1.5:
             # Refinement can stop short of the minimum. A second pass from where each
             # run ended settles it: measurable shots converge, unmeasurable ones stay
             # spread out because the error barely changes with the focal length.
-            runs = [refine_from(f) or (e, f, f) for e, f, _ in runs]
+            again = []
+            for e, f, _, keys in runs:
+                r = yield from refine_from(f, keys)
+                again.append(r or (e, f, f, keys))
+            runs = again
             best, good, agree = decide(runs)
     _set_camera_state(clip, (f_user, *k))
     if not runs:
@@ -122,12 +184,26 @@ def _focal_probe(clip, f_user, log):
     return None, "ambiguous", best
 
 
+SELECT_TRACKS = 60  # tracks Blender selects keyframes on
 AGREE = 1.10  # probe results within 10% of each other count as one measured focal length
 
 
-def auto_solve(clip, target_error=0.5, prune_factor=3.0, min_tracks=24, max_prune_rounds=4,
-               refine_lens=True, focal_known=False, try_tripod=True, max_error=3.0, log=print):
-    """Returns a report dict. Leaves the best reconstruction on the clip.
+def auto_solve(clip, **kw):
+    """Run solve_steps to the end. Returns its report."""
+    steps = solve_steps(clip, **kw)
+    while True:
+        try:
+            next(steps)
+        except StopIteration as done:
+            return done.value
+
+
+def solve_steps(clip, target_error=0.5, prune_factor=3.0, min_tracks=24, max_prune_rounds=4,
+                refine_lens=True, focal_known=False, try_tripod=True, max_error=3.0, log=print,
+                reuse_keyframes=True):
+    """The automated solve, as a generator: it yields a short status message before each
+    of Blender's solves, so a modal operator can redraw and handle ESC between them, and
+    returns the report (StopIteration.value). Leaves the best reconstruction on the clip.
 
     report["focal"] says how the focal length was found: "measured" (from the
     shot), "known" (the user's value, trusted), "ambiguous" (the shot can't measure
@@ -138,16 +214,24 @@ def auto_solve(clip, target_error=0.5, prune_factor=3.0, min_tracks=24, max_prun
     if n0 < 8:
         return {"valid": False, "reason": "too_few_tracks", "steps": steps, "focal": "unknown",
                 "message": f"Only {n0} tracks; at least 8 are needed."}
+    kf = _Keyframes(clip, reuse_keyframes)
     focal = "known" if focal_known or not refine_lens else "unknown"
     best_probe = None
     f_user = clip.tracking.camera.focal_length
     if refine_lens and not focal_known:
         # A bad focal guess can make the solve fail outright; measure it if the shot allows.
-        f_meas, focal, best_probe = _focal_probe(clip, f_user, log)
+        f_meas, focal, best_probe = yield from _focal_probe(clip, f_user, log)
         steps.append((f"focal_{focal}", {"valid": f_meas is not None, "error": None}))
         if f_meas is not None:
             clip.tracking.camera.focal_length = f_meas
-    res = _solve(clip)  # (the probes leave their own solve on the clip)
+        if best_probe and reuse_keyframes:
+            obj = _camera(clip)
+            obj.keyframe_a, obj.keyframe_b = best_probe[3]
+            kf.chosen = True
+    if not kf.chosen and reuse_keyframes and (yield from _select_keyframes(clip, "Solving the camera")):
+        kf.chosen = True
+    yield "Solving the camera"
+    res = _solve(clip, kf=kf)  # (the probes leave their own solve on the clip)
     steps.append(("solve", res))
     if refine_lens and not focal_known and best_probe and (
             not res["valid"] or res["error"] > 1.5 * best_probe[0]):
@@ -155,16 +239,19 @@ def auto_solve(clip, target_error=0.5, prune_factor=3.0, min_tracks=24, max_prun
         # minimum that a probe escaped. Repeat the best probe instead.
         k = _camera_state(clip)[1:]
         _set_camera_state(clip, (best_probe[2], *k))
-        res = _solve(clip, refine_focal=True)
+        yield "Solving the camera"
+        res = _solve(clip, refine_focal=True, kf=kf)
         steps.append(("solve_best_probe", res))
     def resolve(ref_err, name):
         """A plain re-solve, guarded. Blender's solver can land in a far worse minimum
         on an equivalent input (phone_lowlight: 0.70 px with focal refinement, 116-127 px
         without, at the same focal length). If the focal length was measured, a solve
         that also refines it escapes that minimum."""
-        r = _solve(clip)
+        yield "Checking the solve"
+        r = _solve(clip, kf=kf)
         if focal == "measured" and (not r["valid"] or r["error"] > ref_err * 1.25):
-            r2 = _solve(clip, refine_focal=True)
+            yield "Checking the solve"
+            r2 = _solve(clip, refine_focal=True, kf=kf)
             steps.append((name + "_retry", r2))
             if r2["valid"] and (not r["valid"] or r2["error"] < r["error"]):
                 return r2
@@ -186,14 +273,14 @@ def auto_solve(clip, target_error=0.5, prune_factor=3.0, min_tracks=24, max_prun
             if not bad:
                 break
             muted = _mute(bad, True)
-            r = resolve(res["error"], f"prune{rnd + 1}")
+            r = yield from resolve(res["error"], f"prune{rnd + 1}")
             steps.append((f"prune{rnd + 1} -{len(bad)}", r))
             if not r["valid"] or r["error"] > res["error"] * 1.1 or r["cameras"] < res["cameras"]:
-                _mute_undo(muted)
-                res = resolve(res["error"], "prune_undone")
+                _mute_undo(muted, clip)
+                res = yield from resolve(res["error"], "prune_undone")
                 steps.append(("prune_undone", res))
                 break
-            pruned += bad
+            pruned += [t.name for t in bad]
             res = r
         if pruned:
             # Deleting tracks whose markers are all muted doesn't change the solve.
@@ -202,7 +289,8 @@ def auto_solve(clip, target_error=0.5, prune_factor=3.0, min_tracks=24, max_prun
             before = _camera_state(clip)
             prev_err = res["error"]
             # Refine the focal length only when the shot can measure it.
-            r2 = _solve(clip, refine_focal=(focal == "measured"), refine_radial=True)
+            yield "Refining the lens"
+            r2 = _solve(clip, refine_focal=(focal == "measured"), refine_radial=True, kf=kf)
             f0, f1 = before[0], clip.tracking.camera.focal_length
             sane = r2["valid"] and 0.5 < f1 / f0 < 2.0 and abs(clip.tracking.camera.k1) < 0.5
             if sane and r2["error"] < prev_err * 0.97:
@@ -211,20 +299,22 @@ def auto_solve(clip, target_error=0.5, prune_factor=3.0, min_tracks=24, max_prun
             else:
                 steps.append(("refine_lens_rejected", r2))
                 _set_camera_state(clip, before)
-                res = resolve(prev_err, "lens_restore")
+                res = yield from resolve(prev_err, "lens_restore")
                 if sane and (not res["valid"] or res["error"] > prev_err * 1.25):
                     # The refined lens was fine, just not a clear gain; better than a bad minimum.
                     _set_camera_state(clip, before)
-                    res = _solve(clip, refine_focal=(focal == "measured"), refine_radial=True)
+                    yield "Refining the lens"
+                    res = _solve(clip, refine_focal=(focal == "measured"), refine_radial=True, kf=kf)
                     steps.append(("refine_lens_kept", res))
     if try_tripod and (not res["valid"] or res["error"] > 2.0):
-        r3 = _solve(clip, tripod=True)
+        yield "Trying a tripod solve"
+        r3 = _solve(clip, tripod=True, kf=kf)
         steps.append(("tripod", r3))
         if r3["valid"] and (not res["valid"] or r3["error"] < res["error"]):
             res = r3
             res["tripod"] = True
         else:
-            res = resolve(res["error"] if res["valid"] else 1e9, "free_restore")
+            res = yield from resolve(res["error"] if res["valid"] else 1e9, "free_restore")
     report = dict(res)
     report["steps"] = steps
     report["focal"] = focal
@@ -263,9 +353,11 @@ def resolve_current(clip, focal_known=False):
     rec = _camera(clip).reconstruction
     prev = rec.average_error if rec.is_valid else None
     tripod = clip.tracking.settings.use_tripod_solver
-    r = _solve(clip, tripod=tripod)
+    kf = _Keyframes(clip)
+    kf.chosen = bool(prev)  # keep the keyframes the last solve used
+    r = _solve(clip, tripod=tripod, kf=kf)
     if prev and not tripod and not focal_known and (not r["valid"] or r["error"] > prev * 1.25):
-        r2 = _solve(clip, refine_focal=True)
+        r2 = _solve(clip, refine_focal=True, kf=kf)
         if r2["valid"] and (not r["valid"] or r2["error"] < r["error"]):
             r = r2
     return r

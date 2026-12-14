@@ -19,7 +19,14 @@ later.
 - **Your work is safe.** AutoSolve asks before replacing existing tracks. If the
   solve fails, errors or you press ESC, your tracks, camera settings and previous
   solve are restored exactly.
-- **ESC cancels** tracking at any point.
+- **ESC cancels** at any point, tracking or solving. Blender keeps redrawing and
+  shows progress during the solve.
+- **Ready to render.** Create 3D Scene gives a scene that renders the shot with CG in
+  it: the footage behind the render (Blender's setup left the render background
+  opaque, hiding it), Cycles for the shadow-catching floor (EEVEE renders it as a grey
+  plane), a sun that casts a visible shadow, and an example cube on the tracked floor
+  in view of the first frame. The scene is scaled so the camera is at eye height
+  (1.6 m), so new objects come in at sensible sizes.
 - **Level scenes.** Create 3D Scene finds the floor among the solved points and sets
   floor and origin from it, in one click with no dialog. Blender's default left the
   camera tilted 22-27 degrees on the test shots; it now comes out within 0.4-2.4
@@ -35,6 +42,10 @@ later.
   refused instead of producing tracks on the wrong frames.
 - Packages for Windows (x64), macOS (Apple Silicon) and Linux (x64), each with its
   own OpenCV. Nothing else to install.
+
+### Fixed
+- Pruning (in 0.3 test builds) could crash Blender, or leave tracks muted, when it
+  undid a round: it wrote to markers through references a solve had made stale.
 
 ### Changed
 - Apply Smoothing re-solves with the same safeguards as Auto-Track & Solve and keeps

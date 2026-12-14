@@ -36,7 +36,15 @@ Three rules guide changes:
   where they stop agreeing with a rigid scene. It removes points on moving objects,
   reflections and slips. A selector then keeps the best tracks spread over the frame.
 - **`core/tracks.py`**: writes the `TrackSet` to the camera tracking object.
-- **`core/solve.py`**, `auto_solve(clip)`:
+- **`core/solve.py`**, `solve_steps(clip)`: a generator that yields before each of
+  Blender's solves and returns the report (`auto_solve` runs it to the end).
+  **Keyframes:** Blender's automatic keyframe selection is most of a solve's cost, and
+  what it picks depends on the starting focal length. Each probe start selects its own
+  keyframes, on the 60 longest tracks (selection cost grows with the track count), and
+  every later solve reuses the best probe's.
+  **Markers across solves:** a solve can reallocate marker arrays, so code that mutes
+  markers and later unmutes them records track names and frames, never marker
+  references (writing through a stale one corrupts memory and crashes Blender).
   1. **Focal probe.** Refines the focal length from the user's value and from
      35 mm-equivalent 20 mm and 70 mm. If the good runs agree, the focal length is
      *measured*. If not, the shot can't determine it: the user's value is kept and
@@ -58,15 +66,23 @@ Three rules guide changes:
 - **`core/ui_preview.py`**: the operator. It confirms before replacing tracks, builds
   the reader on the main thread, tracks on a worker thread, reports progress, and
   checks that the decoded frame count matches Blender's (which catches variable frame
-  rate footage). It writes, solves and reports on the main thread.
+  rate footage). It writes the tracks, then runs one step of `solve_steps` per timer
+  tick, so Blender redraws and ESC works between solves (ESC restores the snapshot).
 
-  `AUTOSOLVE_OT_solve_tracks` ("Solve These Tracks") runs `auto_solve` on the tracks
+  `AUTOSOLVE_OT_solve_tracks` ("Solve These Tracks") runs the same steps on the tracks
   already on the clip, with no pruning, so the user's tracks are never deleted.
 
 ## After the solve
 
-- **`operators.py`**: Create 3D Scene (`core/floor.py` finds the ground plane among
-  the solved points, unless the user selected 3 tracks) and Apply Smoothing
+- **`operators.py`**: Create 3D Scene and Apply Smoothing.
+  - Create 3D Scene: `core/floor.py` finds the ground plane among the solved points
+    (unless the user selected 3 tracks), Blender's Setup Tracking Scene builds the
+    camera, compositor and layers, and `core/scene.py` makes it render-ready: scale to
+    a 1.6 m camera height, an example cube on tracked floor in view, a ground sized to
+    the floor, a sun, Cycles and a transparent film (without it the render hides the
+    footage; EEVEE can't render the shadow catcher).
+    `scene.bundle_to_world` maps solve coordinates to world space.
+  - Apply Smoothing
   (`core/smoothing.py` smooths each track over its consecutive frames, then
   `solve.resolve_current` re-solves keeping the lens).
 

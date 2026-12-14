@@ -59,6 +59,11 @@ SHOTS = {
     "hard_tiny_move":  dict(motion="tiny", lens=35, noise=2, bitrate=3000, seed=55),  # almost no parallax
     "hard_short":      dict(motion="handheld", frames=16, noise=2, bitrate=3000, seed=56),
 }
+# Long shots, for timing: rendered only when named, and not part of the benchmark set.
+LONG = {
+    # 10 seconds of a phone walk at 24 fps (no rolling shutter, to keep rendering short).
+    "long_walk":       dict(motion="walk", frames=240, lens=24, k1=-0.06, noise=3, bitrate=2500, seed=61),
+}
 
 
 def path(motion, t, rng):
@@ -323,14 +328,14 @@ def render_shot(name, spec, out_dir):
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     if "--list" in args:
-        for k, v in SHOTS.items():
+        for k, v in list(SHOTS.items()) + list(LONG.items()):
             print(f"{k:<18} {v}")
         sys.exit(0)
     out = os.path.abspath(args[0] if args else "shots")
     only = args[1:]
     os.makedirs(out, exist_ok=True)
-    for name, spec in SHOTS.items():
-        if only and name not in only:
+    for name, spec in list(SHOTS.items()) + list(LONG.items()):
+        if (only and name not in only) or (name in LONG and name not in only):
             continue
         if os.path.exists(os.path.join(out, name + "_gt.json")):
             print("SKIP (exists)", name)

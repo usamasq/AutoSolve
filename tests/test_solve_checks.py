@@ -4,6 +4,9 @@
   shot, close to the true 28 mm, starting from a 35 mm guess.
 - With 'focal length known' the user's value is kept exactly.
 - A solve whose error is above the limit is reported as not valid, with a reason.
+- Muting tracks, solving, unmuting and solving again (what pruning does) doesn't
+  crash Blender. It did when the unmute wrote through marker references kept across a
+  solve: the solve can reallocate the marker arrays.
 """
 import sys, os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -45,3 +48,18 @@ rep = solve.auto_solve(fresh(35.0), max_error=0.01, log=quiet)
 print("gate:", rep["valid"], rep.get("reason"))
 assert not rep["valid"] and rep["reason"] == "high_error" and "px" in rep["message"], rep
 print("OK")
+
+# Pruning's mute/solve/unmute cycle, on freshly written tracks (where it used to crash).
+clip = fresh(35.0)
+obj = camera_object(clip)[1]
+n_muted = sum(m.mute for t in obj.tracks for m in t.markers)
+for i in range(4):
+    longest = sorted(obj.tracks, key=lambda t: -len(t.markers))
+    muted = solve._mute(longest[60:], True)
+    solve._solve(clip, kf=solve._Keyframes(clip))
+    solve._mute_undo(muted, clip)
+    assert sum(m.mute for t in obj.tracks for m in t.markers) == n_muted, "unmute must restore exactly"
+    r = solve._solve(clip, refine_focal=True, kf=solve._Keyframes(clip, chosen=True))
+    assert r["valid"], r
+print("mute, solve, unmute, solve x4: no crash: OK")
+

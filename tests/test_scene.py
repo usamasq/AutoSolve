@@ -2,6 +2,9 @@
 
 - Create 3D Scene finds the floor itself: the camera comes out level with the true
   ground (median tilt under 5 degrees; Blender's own orientation is ~22 degrees off).
+- The scene is render-ready: the camera at eye height, the example cube on tracked
+  floor and in view, floor points that stay on their tracks when projected, and a
+  Cycles render with the footage behind it and the cube's shadow on it.
 - Apply Smoothing re-solves without losing the solve or changing the lens.
 Needs <shot>_gt.json next to the movie (tools/gen_shots.py writes it).
 """
@@ -45,6 +48,67 @@ def tilt():
     return float(np.median(out))
 
 
+def check_render_ready():
+    from bpy_extras.object_utils import world_to_camera_view
+    from mathutils import Vector
+    SC = mod("core.scene")
+    sc = bpy.context.scene
+    obj = snapshot.camera_object(clip)[1]
+    cams = list(obj.reconstruction.cameras)
+    heights = []
+    for c in cams[::4]:
+        sc.frame_set(c.frame)
+        heights.append(sc.camera.matrix_world.translation.z)
+    h = float(np.median(heights))
+    print(f"camera height: {h:.2f} m")
+    assert abs(h - SC.EYE_HEIGHT) < 0.05, h
+    cube = sc.objects["Cube"]
+    assert abs(cube.location.z - cube.dimensions.z / 2) < 1e-3, "the cube must sit on the floor"
+    sc.frame_set(cams[0].frame)
+    v = world_to_camera_view(sc, sc.camera, cube.location)
+    print(f"cube on the first frame at {v.x:.2f}, {v.y:.2f}, {v.z:.1f} m away")
+    assert 0 < v.x < 1 and 0 < v.y < 1 and v.z > 0, "the cube must be in view"
+    # Floor points, projected through the scene camera, land on their tracks.
+    W, H = clip.size
+    pts = {n: p for n, p in SC.world_bundles(sc, clip).items() if abs(p.z) < 0.05}
+    assert len(pts) >= 6, len(pts)
+    errs = []
+    for c in cams[::3]:
+        sc.frame_set(c.frame)
+        for t in obj.tracks:
+            if t.name not in pts:
+                continue
+            m = t.markers.find_frame(c.frame)
+            if m is None or m.mute:
+                continue
+            q = world_to_camera_view(sc, sc.camera, pts[t.name])
+            errs.append(math.hypot((q.x - m.co.x) * W, (q.y - m.co.y) * H))
+    print(f"floor points projected onto their tracks: median {np.median(errs):.2f} px, "
+          f"95th percentile {np.percentile(errs, 95):.2f} px over {len(errs)} markers")
+    if abs(clip.tracking.camera.k1) < 1e-6:  # with distortion, markers sit on the distorted plate
+        assert np.median(errs) < 1.0, np.median(errs)
+    # A small render: the footage is behind the CG, and the cube's shadow darkens it.
+    assert sc.render.engine == "CYCLES" and sc.render.film_transparent
+    sc.render.resolution_percentage = 25
+    sc.cycles.samples, sc.cycles.use_denoising = 16, False
+    out = os.path.join(bpy.app.tempdir, "autosolve_render_%s.png")
+
+    def render(tag):
+        sc.render.filepath = out % tag
+        bpy.ops.render.render(write_still=True)
+        img = bpy.data.images.load(sc.render.filepath)
+        return np.array(img.pixels[:]).reshape(img.size[1], img.size[0], 4)[..., :3]
+    with_cube = render("cube")
+    cube.hide_render = True
+    plate = render("plate")
+    cube.hide_render = False
+    sc.render.resolution_percentage = 100
+    darker = int(((plate - with_cube).mean(2) > 0.02).sum())
+    print(f"render: footage std {plate.std():.3f}, pixels the cube darkens or covers: {darker}")
+    assert plate.std() > 0.05, "the footage must show behind the render"
+    assert darker >= 20, darker
+
+
 with from_ctx.clip_editor(clip):
     for t in clip.tracking.tracks:
         t.select = False
@@ -52,6 +116,7 @@ with from_ctx.clip_editor(clip):
     t1 = tilt()
     print(f"tilt after Create 3D Scene: {t1:.2f} deg")
     assert t1 < 5.0, t1
+    check_render_ready()
     f0 = clip.tracking.camera.focal_length
     assert bpy.ops.autosolve.smooth_tracks() == {"FINISHED"}
     rec = clip.tracking.objects[0].reconstruction

@@ -66,12 +66,15 @@ assert clip.tracking.objects.active.name == "Prop" and len(other.tracks) == 1
 print("failed solve restored the user's tracks: OK")
 
 # 2. Exception mid-solve: everything comes back.
-real = solve.auto_solve
-solve.auto_solve = lambda clip, **kw: (_ for _ in ()).throw(RuntimeError("boom"))
+def boom(clip, **kw):  # fails after its first step, like a solve that raises midway
+    yield "Measuring the lens"
+    raise RuntimeError("boom")
+real = solve.solve_steps
+solve.solve_steps = boom
 try:
     res, msgs = run(clip, junk_tracks(clip))
 finally:
-    solve.auto_solve = real
+    solve.solve_steps = real
 assert res == {"CANCELLED"} and msgs[0][0] == {"ERROR"} and "restored" in msgs[0][1], msgs
 assert dump(clip) == before
 print("exception restored the user's tracks: OK")

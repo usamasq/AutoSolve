@@ -20,8 +20,9 @@ def _match_render_to_clip(scene, clip):
 class AUTOSOLVE_OT_setup_scene(Operator):
     bl_idname = "autosolve.setup_scene"
     bl_label = "Create 3D Scene"
-    bl_description = ("Create the tracked camera, footage background and a level floor, found "
-                      "automatically. To choose the floor yourself, select 3 tracks on the ground first")
+    bl_description = ("Create the tracked camera, the footage behind the render, a level floor that "
+                      "catches shadows, a sun and an example cube, ready to render with Cycles. "
+                      "To choose the floor yourself, select 3 tracks on the ground first")
     bl_options = {'REGISTER', 'UNDO'}
 
     @classmethod
@@ -50,11 +51,13 @@ class AUTOSOLVE_OT_setup_scene(Operator):
                 from .core import floor
                 n, how = floor.auto_floor(clip), "detected"
             bpy.ops.clip.setup_tracking_scene()
+            from .core import scene as scene_setup
+            notes = scene_setup.finish(context.scene, clip, floor_found=bool(n))
         except Exception as e:
             self.report({'ERROR'}, f"Creating the scene failed: {e}")
             return {'CANCELLED'}
         if n:
-            self.report({'INFO'}, f"Scene created; floor set from {n} {how} tracks")
+            self.report({'INFO'}, f"Scene created; floor set from {n} {how} tracks; {notes}")
         else:
             self.report({'WARNING'}, "Scene created, but no floor was found. To level it, select 3 "
                                      "tracks on the ground and click Create 3D Scene again")
