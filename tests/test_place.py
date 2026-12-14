@@ -206,8 +206,9 @@ assert Op.modal(op, bpy.context, ev("LEFTMOUSE", "PRESS", shift=True)) == {"RUNN
 assert Op.modal(op, bpy.context, ev("LEFTMOUSE", "PRESS")) == {"FINISHED"} and removed
 assert len(sc.objects) == n0 + 2 and P._state["op"] is None, (len(sc.objects), n0)
 cube = bpy.data.objects[op.placed[-1]]
-d = float(np.linalg.norm(view.project(bpy.context, clip, np.array(cube.matrix_world.translation))[0] - (mx, my)))
-print(f"clicked cube: {d:.1f} px from the click (its centre sits half a size above the surface)")
-assert d < 60, d
+base = np.array(cube.matrix_world @ Vector((0, 0, -1)))  # the middle of its bottom face
+d = float(np.linalg.norm(view.project(bpy.context, clip, base)[0] - (mx, my)))
+print(f"clicked cube: it rests on the surface {d:.2f} px from the click")
+assert d < 1.5, d
 addon.unregister()
 print("PLACE TESTS PASSED")
