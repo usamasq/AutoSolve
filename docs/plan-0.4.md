@@ -66,6 +66,18 @@ Do this first: every other feature waits on the solve.
 3. **Proxy tracking for 4K.** Track at half resolution when the clip is wider than
    2048 px, and scale the tracks up. Check the benchmark, since accuracy can drop.
 
+**Status (2026-12-14):**
+- Keyframe reuse took the benchmark median from 27 s to 13 s, with the same results.
+- The solve runs one Blender solve per step: Blender redraws, and ESC works.
+- Not done: a 10-second shot (`long_walk`) still takes 84 s, in 22-24 s steps.
+  Blender's keyframe selection grows with the frame count. Next: choose keyframes
+  from AutoSolve's own tracks (parallax and shared tracks between frame pairs, in
+  numpy) and solve with selection off.
+- Tried and dropped: selecting keyframes on the 60 longest tracks was 2x faster but
+  lost 2 shots.
+- Found on the way: pruning's undo wrote through marker references a solve had made
+  stale, which could crash Blender. Fixed, with a test.
+
 Done when:
 - the median solve on the benchmark is under 10 s;
 - a 1080p 10-second clip completes in under 30 s;
@@ -89,6 +101,17 @@ Done when:
 5. **One render test in CI**, as a small EEVEE render of one frame. A cube on the
    floor must cast a shadow onto the composited plate: the pixels under the cube's
    footprint get darker than in the plate alone.
+
+**Status (2026-12-14): done.** `tests/test_scene.py` checks:
+- the camera height;
+- the cube on the floor and in view;
+- floor points projected onto their tracks (0.40 px median);
+- a Cycles render with the footage behind it and the cube darkening it (skipped on
+  Windows CI, whose headless runners crash when Blender initialises its GPU backend).
+
+Found on the way:
+- Blender's setup leaves the film opaque, which hides the footage.
+- EEVEE renders the shadow catcher as a grey plane.
 
 Done when that render test passes and a projection test passes: a point on the
 detected floor, projected through the solved camera with the lens distortion

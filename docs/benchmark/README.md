@@ -70,6 +70,16 @@ Raw numbers per shot and config are in `baseline.csv`.
   the true value is 26 mm. The lens has barrel distortion (k1 = −0.05), which trades
   off against focal length. This is the one wrong solve with no warning.
 
+## Speed (2026-12-14)
+
+The keyframe change (each lens-probe start selects keyframes, later solves reuse
+them) keeps the same result as the table above, 20/23 usable, with 1 wrong solve with
+no warning (phone_lowlight), and halves the time: core's median went from 27 s to 13 s.
+
+On `long_walk`, a 240-frame (10 s) shot that `gen_shots.py` renders only when named,
+the solve takes 84 s, against 1.7 s for tracking. Each lens-probe solve takes 22-24 s
+there, because Blender's keyframe selection grows with the frame count.
+
 ## History
 
 The first baseline (commit 5718b68) aligned solves to the truth by camera position
