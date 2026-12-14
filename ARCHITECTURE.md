@@ -47,12 +47,21 @@ Three rules guide changes:
   **Markers across solves:** a solve can reallocate marker arrays, so code that mutes
   markers and later unmutes them records track names and frames, never marker
   references (writing through a stale one corrupts memory and crashes Blender).
-  1. **Focal probe.** Refines the focal length from the user's value and from
-     35 mm-equivalent 20 mm and 70 mm. If the good runs agree, the focal length is
-     *measured*. If not, the shot can't determine it: the user's value is kept and
-     reported as *ambiguous*. "I know the focal length" skips the probe.
-  2. **Solve**, falling back to the best probe if the plain solve lands in a worse
-     minimum.
+  1. **Focal probe.** Solves at ten fixed focal lengths, 12 to 110 mm (35 mm
+     equivalent), and reads the error curve. A narrow dip (the focal lengths within
+     10% of the best error span at most 1.6x, with worse errors on both sides) is
+     *measured*, refined from the dip. A shallow dip is settled by refining from
+     either side of it: if both runs end within 10%, that's measured. A flat curve is
+     *ambiguous*: the user's value is kept if it fits about as well, else the best
+     guess, and the user is told to check it. Solves that blow up (10x the best) are
+     ignored: they started badly. Without keyframes from `core/keyframes.py`,
+     Blender selects them once, retried at other lenses if that solve blew up.
+     "I know the focal length" skips the probe. (Refining from three starts, as
+     before, stopped short on real footage: none of eight Pexels clips measured.)
+  2. **Solve**: the probe's measured solve is used as is; otherwise a plain solve,
+     falling back to the best probe if it lands in a worse minimum. Whenever a later
+     re-solve lands far above the reference error, the probe's solve is repeated
+     from its exact start (the solver is deterministic).
   3. **Prune** high-error tracks. Pruned tracks are muted first, so a round that adds
      error or loses frames is undone exactly.
   4. **Lens refinement** (focal only if measured, plus radial k1/k2), kept only if it

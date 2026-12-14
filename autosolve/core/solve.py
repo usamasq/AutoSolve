@@ -108,73 +108,111 @@ def _equiv(clip, mm35):
     return mm35 * clip.tracking.camera.sensor_width / 36.0
 
 
+LADDER_MM = (12, 16, 20, 24, 28, 35, 45, 60, 80, 110)  # 35 mm-equivalent focal lengths tried
+NEAR = 1.10   # errors within 10% of the best count as "as good"
+SPAN = 1.6    # measured when the "as good" focal lengths lie within this ratio of each other
+BLOWUP = 10.0  # a fixed-lens solve this much worse than the best started badly: ignore it
+DIP = 1.10    # a shallow dip: both ends of the curve at least 10% worse than the best
+GOOD_PICK = 3.0  # px: a keyframe selection whose solve is under this is kept
+AGREE = 1.10  # refines from either side ending within 10% of each other measured the lens
+
+
 def _focal_probe(clip, f_user, log, ours=None):  # a generator: see solve_steps
-    """Refine the focal length from several starting points.
+    """Measure the focal length from the error curve over a ladder of lenses.
 
-    Many camera moves (a push-in, a slow slide, a pan) do not pin down the focal
-    length: the solve fits equally well at 18 mm or 135 mm. Starting refinement from
-    a wide, a normal and a long lens tells the two cases apart: if the good runs
-    agree, the focal length was measured; if they don't, it can't be measured from
-    this shot and the user's value is kept.
+    Solving at fixed focal lengths from 12 to 110 mm (35 mm equivalent) and comparing
+    the errors tells measurable shots from the rest: a dip, with clearly worse errors
+    at wider and longer lenses, gives the focal length; a flat curve (a push-in, a slow
+    slide, a pan) means the shot can't tell, and the user's value is kept if it fits
+    as well as any. A shallow dip is settled by refining from either side of it: if
+    both runs end at the same focal length, that is it. Refining the focal length from a few starts instead stopped short
+    on real footage, where the curve is shallow: none of eight Pexels clips measured.
+    Returns (focal length to use or None, "measured"/"ambiguous"/"unknown", best) where
+    best is (error, focal, start, keyframes).
     """
-    starts = [f_user]
-    for mm in (20.0, 70.0):
-        f = _equiv(clip, mm)
-        if all(abs(f / s - 1) > 0.25 for s in starts):
-            starts.append(f)
     k = _camera_state(clip)[1:]
-
     obj = _camera(clip)
-
-    def refine_from(f, keys=None):
-        """keys: reuse these keyframes; None: select them for this start."""
+    fs = [_equiv(clip, mm) for mm in LADDER_MM]
+    if all(abs(f_user / f - 1) > 0.1 for f in fs):
+        fs = sorted(fs + [f_user])
+    keys = ours
+    if keys is None:
+        # Blender's keyframe selection takes seconds per solve: choose once and reuse.
+        # A selection whose solve blew up (a bad lens guess) gives poor keyframes and a
+        # noisy curve, so then try another lens.
+        picked = None
+        for f in (_equiv(clip, 28), f_user, _equiv(clip, 20)):
+            _set_camera_state(clip, (f, *k))
+            yield "Measuring the lens"
+            r = _solve(clip, kf=_Keyframes(clip))
+            if r["valid"] and (picked is None or r["error"] < picked[0]):
+                picked = (r["error"], (obj.keyframe_a, obj.keyframe_b))
+            if picked and picked[0] < GOOD_PICK:
+                break
+        keys = picked[1] if picked else None
+    errs = {}
+    for f in fs:
         _set_camera_state(clip, (f, *k))
-        keys = keys or ours
+        if keys:
+            obj.keyframe_a, obj.keyframe_b = keys
+        yield "Measuring the lens"
+        r = _solve(clip, kf=_Keyframes(clip, chosen=bool(keys)))
+        errs[f] = r["error"] if r["valid"] else None
+    log("  focal curve: " + " ".join(f"{f:.0f}:{e:.2f}" if e is not None else f"{f:.0f}:-" for f, e in errs.items()))
+    _set_camera_state(clip, (f_user, *k))
+    valid = {f: e for f, e in errs.items() if e is not None}
+    if not valid:
+        return None, "unknown", None
+    f_best = min(valid, key=valid.get)
+    e_best = valid[f_best]
+    sane = {f: e for f, e in valid.items() if e < BLOWUP * e_best}
+    near = [f for f, e in sane.items() if e <= e_best * NEAR]
+    worse_wide = any(f < min(near) for f in sane)
+    worse_long = any(f > max(near) for f in sane)
+    if max(near) / min(near) <= SPAN and worse_wide and worse_long:
+        # Measured. The ladder's steps are ~30% apart: refine from the dip.
+        _set_camera_state(clip, (f_best, *k))
         if keys:
             obj.keyframe_a, obj.keyframe_b = keys
         yield "Measuring the lens"
         r = _solve(clip, refine_focal=True, kf=_Keyframes(clip, chosen=bool(keys)))
-        if not r["valid"] and keys:
-            # The given keyframes didn't work from this start: let Blender choose.
-            _set_camera_state(clip, (f, *k))
-            yield "Measuring the lens"
-            r = _solve(clip, refine_focal=True, kf=_Keyframes(clip))
         f1 = clip.tracking.camera.focal_length
-        log(f"  focal probe {f:6.1f} -> {f1:6.1f} mm  error={r.get('error')}")
-        keys = (obj.keyframe_a, obj.keyframe_b)
-        return (r["error"], f1, f, keys) if r["valid"] and 0.2 < f1 / f_user < 5.0 else None
-
-    def decide(runs):
-        best = min(runs)
-        good = sorted(r[1] for r in runs if r[0] <= best[0] * 1.15)
-        return best, good, len(runs) >= 2 and len(good) >= 2 and good[-1] / good[0] < AGREE
-
-    runs = []
-    for f in starts:
-        r = yield from refine_from(f)
-        if r:
-            runs.append(r)
-    if runs:
-        best, good, agree = decide(runs)
-        if not agree and len(good) >= 2 and good[-1] / good[0] < 1.5:
-            # Refinement can stop short of the minimum. A second pass from where each
-            # run ended settles it: measurable shots converge, unmeasurable ones stay
-            # spread out because the error barely changes with the focal length.
-            again = []
-            for e, f, _, keys in runs:
-                r = yield from refine_from(f, keys)
-                again.append(r or (e, f, f, keys))
-            runs = again
-            best, good, agree = decide(runs)
+        if r["valid"] and r["error"] <= e_best * 1.05 and 1 / 1.4 < f1 / f_best < 1.4:
+            log(f"  focal measured: {f1:.1f} mm (curve {f_best:.1f})")
+            # This solve stays on the clip: solve_steps uses it rather than repeating it.
+            return f1, "measured", (r["error"], f1, f_best, keys, r)
+        _set_camera_state(clip, (f_user, *k))
+        log(f"  focal measured: {f_best:.1f} mm")
+        return f_best, "measured", (e_best, f_best, f_best, keys)
+    # A shallow dip: refining from either side of it settles whether the shot measures
+    # the lens (both runs end at the same focal length) or not. Only with a dip at all:
+    # on a flat curve both runs drift to the same arbitrary value (cine_slide_85mm: 19 mm).
+    lo, hi = min(sane), max(sane)
+    dip = sane[lo] >= e_best * DIP and sane[hi] >= e_best * DIP
+    ends = []
+    for start in ((f_best / SPAN, f_best * SPAN) if dip else ()):
+        _set_camera_state(clip, (start, *k))
+        if keys:
+            obj.keyframe_a, obj.keyframe_b = keys
+        yield "Measuring the lens"
+        r = _solve(clip, refine_focal=True, kf=_Keyframes(clip, chosen=bool(keys)))
+        if r["valid"]:
+            ends.append((r["error"], clip.tracking.camera.focal_length))
     _set_camera_state(clip, (f_user, *k))
-    if not runs:
-        return None, "unknown", None
-    if agree:
-        return good[len(good) // 2], "measured", best
-    return None, "ambiguous", best
+    if ends:
+        log("  focal refines: " + " ".join(f"{f:.1f} ({e:.3f})" for e, f in ends))
+    if len(ends) == 2:
+        (e1, f1), (e2, f2) = ends
+        if max(f1, f2) / min(f1, f2) < AGREE and max(e1, e2) <= min(e1, e2) * 1.05 and min(e1, e2) <= e_best * 1.05:
+            f_meas = (f1 + f2) / 2
+            log(f"  focal measured: {f_meas:.1f} mm (both sides agree)")
+            return f_meas, "measured", (min(e1, e2), f_meas, f_meas, keys)
+    # Ambiguous: keep the user's value if it fits about as well, else the best guess.
+    nearest = min(valid, key=lambda f: abs(f / f_user - 1))
+    guess = f_user if abs(nearest / f_user - 1) <= 0.1 and valid[nearest] <= e_best * NEAR else f_best
+    log(f"  focal ambiguous: using {guess:.1f} mm")
+    return (None if guess == f_user else guess), "ambiguous", (valid.get(guess, e_best), guess, guess, keys)
 
-
-AGREE = 1.10  # probe results within 10% of each other count as one measured focal length
 
 
 def auto_solve(clip, **kw):
@@ -217,6 +255,7 @@ def solve_steps(clip, target_error=0.5, prune_factor=3.0, min_tracks=24, max_pru
         log(f"  own keyframes: {ours}")
     focal = "known" if focal_known or not refine_lens else "unknown"
     best_probe = None
+    lens0 = _camera_state(clip)[1:]  # distortion as the probe started from it
     f_user = clip.tracking.camera.focal_length
     if refine_lens and not focal_known:
         # A bad focal guess can make the solve fail outright; measure it if the shot allows.
@@ -232,8 +271,11 @@ def solve_steps(clip, target_error=0.5, prune_factor=3.0, min_tracks=24, max_pru
         obj = _camera(clip)
         obj.keyframe_a, obj.keyframe_b = ours
         kf.chosen = True
-    yield "Solving the camera"
-    res = _solve(clip, kf=kf)  # (the probes leave their own solve on the clip)
+    if best_probe and len(best_probe) > 4:
+        res = dict(best_probe[4])  # the probe's last solve, at the measured focal length
+    else:
+        yield "Solving the camera"
+        res = _solve(clip, kf=kf)  # (the probes leave their own solve on the clip)
     if not res["valid"] and ours and not best_probe:
         kf.chosen = False  # our keyframes failed: let Blender choose
         yield "Solving the camera"
@@ -260,7 +302,23 @@ def solve_steps(clip, target_error=0.5, prune_factor=3.0, min_tracks=24, max_pru
             r2 = _solve(clip, refine_focal=True, kf=kf)
             steps.append((name + "_retry", r2))
             if r2["valid"] and (not r["valid"] or r2["error"] < r["error"]):
-                return r2
+                r = r2
+        if focal == "measured" and best_probe and (not r["valid"] or r["error"] > ref_err * 1.25):
+            # Still far off: repeat the probe's solve from its exact start (the solver is
+            # deterministic), which found the reference minimum. The aerial Pexels clip
+            # went from 0.37 px to 1.33 px without this.
+            before = _camera_state(clip)
+            _set_camera_state(clip, (best_probe[2], *lens0))
+            if best_probe[3]:
+                _camera(clip).keyframe_a, _camera(clip).keyframe_b = best_probe[3]
+            yield "Checking the solve"
+            r3 = _solve(clip, refine_focal=True, kf=kf)
+            steps.append((name + "_probe_again", r3))
+            if r3["valid"] and (not r["valid"] or r3["error"] < r["error"]):
+                return r3
+            _set_camera_state(clip, before)
+            yield "Checking the solve"
+            r = _solve(clip, kf=kf)
         return r
 
     if res["valid"]:

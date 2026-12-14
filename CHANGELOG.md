@@ -53,6 +53,15 @@ later.
   own OpenCV. Nothing else to install.
 
 ### Fixed
+- The focal length was never measured on real footage (0 of 8 Pexels clips): the
+  search refined from a few starting lenses and stopped short. It now reads the error
+  over a ladder of lenses from 12 to 110 mm. 5 of 6 solved real clips are measured,
+  and a clip shot on a long lens (96 mm) now solves at 0.13 px where it failed at
+  5.7 px. On the synthetic shots it agrees with the old search, and one shot whose
+  focal length came out 17% off is now flagged instead.
+- Slow solves: the solve that measures the focal length is kept instead of being
+  repeated, and a re-solve that lands in a far worse minimum is replaced by repeating
+  the measuring solve. A 379-frame drone clip: 229 s to 83 s.
 - Create 3D Scene put the floor on tree tops, clouds, a hedge or a building front on
   real footage (3 of 5 test clips from Pexels). The floor is now found only among
   points below the camera, weighs near points more, and must sit level sideways. On

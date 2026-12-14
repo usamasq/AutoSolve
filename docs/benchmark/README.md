@@ -96,26 +96,21 @@ Eight clips from Pexels (`tools/fetch_pexels.py`), checked with `tools/real_chec
 which draws the floor grid and the example cube over four frames: on a good solve they
 stay put. No ground truth, so this is judged by eye.
 
-| Clip | Frames | Result | Error | Solve |
-|---|---|---|---|---|
-| 38834555 walk down a paved path | 183 | solved, sticks | 0.12 px | 42 s |
-| 7347885 interior, tiled floor | 399 | solved, sticks | 0.25 px | 34 s |
-| 27684883 park road, wide lens | 342 | solved, sticks | 0.84 px | 26 s |
-| 31303944 drone over houses | 379 | solved | 0.36-0.75 px | 118 s |
-| 37396050 handheld, camera in hand in front | 152 | solved, floor unclear | 0.15 px | 32 s |
-| 4101528 shaky street, 4 s | 100 | refused: 65% of frames solved | | 2.5 s |
-| 5921059 dash cam with traffic | 338 | refused: 20 px | | 4 s |
-| 40273770 park stroll, portrait | 216 | refused: 5.7 px | | 5 s |
+| Clip | Frames | First run | Now |
+|---|---|---|---|
+| 7347885 interior, tiled floor | 399 | 0.25 px, focal ambiguous | 0.19 px, 26 mm measured, sticks |
+| 38834555 walk down a paved path | 183 | 0.12 px, ambiguous; floor on the hedge | 0.09 px, 29 mm measured, floor on the path |
+| 27684883 park road, wide lens | 342 | 0.84 px, ambiguous | the same (honestly ambiguous: a flat curve) |
+| 31303944 drone over houses | 379 | 0.36-0.75 px, ambiguous, 118-229 s; floor in the clouds | 0.33 px, 31 mm measured, 83 s; floor level on the town |
+| 37396050 handheld, camera in hand in front | 152 | 0.15 px, ambiguous | 0.14 px, 27 mm measured; floor unclear |
+| 40273770 park stroll, portrait | 216 | refused: 5.7 px | 0.13 px, 96 mm measured, sticks |
+| 4101528 shaky street, 4 s | 100 | refused: 65% of frames | the same |
+| 5921059 dash cam with traffic | 338 | refused: 20 px | refused: 0.45 px but 74% of frames |
 
-Found:
-- The floor went onto tree tops, clouds or a building front on 3 of the 5 solves;
-  fixed (see the changelog). The drone's floor is now level but on the far town.
-- The focal length came out "ambiguous" on all eight, so the solve kept Blender's
-  24 mm. Real lenses vary, and a wrong focal bends the scene; next to look at.
-- Solves take 26-118 s, slower than on the synthetic shots (7 s median), and the
-  drone shot gave 0.36 px one run and 0.75 px the next.
-- The refusals are honest (no wrong camera handed over), but the dash cam and the
-  portrait stroll are shots After Effects users would expect to track.
+Found and fixed: the floor (tree tops, clouds, a building front) and the focal
+length (never measured: the search stopped short). Still open: solves take 25-83 s on
+these clips against 7 s on the synthetic shots, the dash cam and the shaky street lose
+frames, and the drone's floor sits on the far town.
 
 ## History
 
