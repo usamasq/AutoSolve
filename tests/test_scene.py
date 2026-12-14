@@ -112,6 +112,17 @@ def check_render_ready():
     print(f"render: footage std {plate.std():.3f}, pixels the cube darkens or covers: {darker}")
     assert plate.std() > 0.05, "the footage must show behind the render"
     assert darker >= 20, darker
+    # The footage in the render looks as it does in the clip (AgX, Blender's default
+    # view transform, turned its whites grey): compare with the frame itself.
+    assert sc.view_settings.view_transform == "Standard"
+    frames = mod("core.frames")
+    reader = frames.reader_for_clip(clip, max_side=480, grey=False)
+    reader.start, reader.count = cams[0].frame - clip.frame_start, 1
+    src = np.asarray(next(iter(reader))[1], np.float64) / 255.0  # RGB
+    gap = abs(float(np.percentile(src, 99)) - float(np.percentile(plate, 99)))
+    print(f"render vs footage: 99th percentile {np.percentile(plate, 99):.3f} vs {np.percentile(src, 99):.3f}, "
+          f"mean {plate.mean():.3f} vs {src.mean():.3f}")
+    assert gap < 0.04 and abs(plate.mean() - src.mean()) < 0.04, gap
 
 
 with from_ctx.clip_editor(clip):

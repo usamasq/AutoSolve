@@ -14,7 +14,9 @@ or not the camera sees it, and lights it with a point light. This:
   shows a shadow;
 - renders with Cycles and a transparent film. The shadow catcher is a Cycles
   feature (EEVEE renders it as an opaque grey plane), and with an opaque film the
-  render's background hides the footage the compositor puts behind it.
+  render's background hides the footage the compositor puts behind it;
+- uses the Standard view transform, so the footage in the render looks as it does
+  in the clip.
 """
 import math
 import numpy as np
@@ -153,6 +155,14 @@ def finish(scene, clip, floor_found=True):
     # The footage is composited behind the render, so the render's own background
     # must be transparent (Blender's setup leaves it opaque, hiding the footage).
     scene.render.film_transparent = True
+    # Blender's default view transform (AgX) also tone-maps the footage composited
+    # behind the render: whites came out grey (99th percentile 230 -> 189 on a Pexels
+    # clip) and colours dull, so the render didn't match the shot. Standard passes
+    # display-referred footage through unchanged.
+    if scene.view_settings.view_transform != "Standard":
+        scene.view_settings.view_transform = "Standard"
+        scene.view_settings.look = "None"
+        notes.append("Standard view transform (footage unchanged)")
     if scene.render.engine != "CYCLES":
         scene.render.engine = "CYCLES"
         scene.cycles.samples = 64

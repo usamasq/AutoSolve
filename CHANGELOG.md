@@ -27,8 +27,9 @@ later.
 - **Ready to render.** Create 3D Scene gives a scene that renders the shot with CG in
   it: the footage behind the render (Blender's setup left the render background
   opaque, hiding it), Cycles for the shadow-catching floor (EEVEE renders it as a grey
-  plane), a sun that casts a visible shadow, and an example cube on the tracked floor
-  in view of the first frame. The scene is scaled so the camera is at eye height
+  plane), the Standard view transform so the footage renders as it looks (Blender's
+  default, AgX, turned its whites grey), a sun that casts a visible shadow, and an
+  example cube on the tracked floor in view of the first frame. The scene is scaled so the camera is at eye height
   (1.6 m), so new objects come in at sensible sizes.
 - **Put things in the shot.** After Create 3D Scene, pick what you want (Set Floor, Set
   Wall, Cube, Plane, Text, Empty, Shadow Catcher) and click in the shot, right in the
@@ -52,6 +53,9 @@ later.
   refused instead of producing tracks on the wrong frames.
 - Packages for Windows (x64), macOS (Apple Silicon) and Linux (x64), each with its
   own OpenCV. Nothing else to install.
+
+- **A tutorial.** [docs/tutorial.md](docs/tutorial.md) goes from filming a shot to
+  rendering it, step by step, with what each message means.
 
 ### Fixed
 - Shaky or blurry stretches lost their tracks: the tracker kept the 160 longest
