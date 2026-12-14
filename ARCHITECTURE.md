@@ -34,7 +34,10 @@ Three rules guide changes:
   (`tools/native_tracker.py`, Blender's own tracker, does so for the benchmark).
 - **`core/filters.py`**: an epipolar (RANSAC fundamental matrix) cut that ends tracks
   where they stop agreeing with a rigid scene. It removes points on moving objects,
-  reflections and slips. A selector then keeps the best tracks spread over the frame.
+  reflections and slips. A selector then keeps the best tracks spread over the frame:
+  first enough that every frame has 30 (or all it has), longest first, then up to 160.
+  Picking only the longest left blurry stretches, where every track is short, with
+  none, and the solve lost those frames.
 - **`core/tracks.py`**: writes the `TrackSet` to the camera tracking object.
 - **`core/solve.py`**, `solve_steps(clip)`: a generator that yields before each of
   Blender's solves and returns the report (`auto_solve` runs it to the end).

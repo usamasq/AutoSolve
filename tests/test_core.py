@@ -51,4 +51,18 @@ kf = K.choose(TrackSet(dolly, vis, 960, 540))
 print("keyframes for a dolly:", kf)
 assert kf is not None and kf[1] - kf[0] >= 10, kf
 assert K.choose(TrackSet(pan, vis, 960, 540)) is None, "a pan has no parallax"
+# best_tracks keeps every frame covered: 200 long tracks on frames 0-59, then a blurry
+# stretch (60-99) where every track lives 10 frames. Picking the longest 160 alone
+# would leave frames 60-99 with none, and the solve would lose them.
+from autosolve.core import filters as F
+T_, n_long, n_short = 100, 200, 400
+xy = rng.uniform(0, 900, (n_long + n_short, T_, 2)); vis = np.zeros((n_long + n_short, T_), bool)
+vis[:n_long, 0:60] = True
+for i in range(n_short):
+    s = 60 + (i * 31) // n_short  # starts on frames 60-90, so 60-99 all have tracks
+    vis[n_long + i, s:s + 10] = True
+kept = F.best_tracks(TrackSet(xy, vis, 960, 540), max_tracks=160)
+per_frame = kept.visible.sum(0)
+print(f"best_tracks: {kept.count} tracks, fewest on a frame {per_frame.min()}")
+assert (per_frame >= np.minimum(30, vis.sum(0))).all(), per_frame  # 30, or all a frame has
 print("ALL CORE TESTS PASSED")

@@ -104,11 +104,14 @@ stay put. No ground truth, so this is judged by eye.
 | 31303944 drone over houses | 379 | 0.36-0.75 px, ambiguous, 118-229 s; floor in the clouds | 0.33 px, 31 mm measured, 83 s; floor level on the town |
 | 37396050 handheld, camera in hand in front | 152 | 0.15 px, ambiguous | 0.14 px, 27 mm measured; floor unclear |
 | 40273770 park stroll, portrait | 216 | refused: 5.7 px | 0.13 px, 96 mm measured, sticks |
-| 4101528 shaky street, 4 s | 100 | refused: 65% of frames | the same |
-| 5921059 dash cam with traffic | 338 | refused: 20 px | refused: 0.45 px but 74% of frames |
+| 4101528 shaky street, 4 s | 100 | refused: 65% of frames | all 100 frames, 2.0 px (warned); people fill the frame |
+| 5921059 dash cam with traffic | 338 | refused: 20 px | refused: unstable, 0.5-25 px from run to run (traffic moving with the camera) |
 
 Found and fixed: the floor (tree tops, clouds, a building front) and the focal
-length (never measured: the search stopped short). Still open: solves take 25-83 s on
+length (never measured: the search stopped short), and frames lost where every track
+is short (the selector kept only the longest). Still open: Blender's solver isn't
+repeatable on unstable shots (it runs multithreaded: the same tracks gave 0.46 px over
+250 frames and 0.74 px over 132 on the dash cam); solves take 25-83 s on
 these clips against 7 s on the synthetic shots, the dash cam and the shaky street lose
 frames, and the drone's floor sits on the far town.
 

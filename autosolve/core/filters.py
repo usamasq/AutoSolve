@@ -30,9 +30,14 @@ def epipolar_filter(ts: TrackSet, gap=6, step=3, thresh_px=1.0, min_points=16):
     return out
 
 
-def best_tracks(ts: TrackSet, max_tracks=160, grid=(4, 3), min_frames=8):
-    """Keep at most max_tracks, preferring long tracks, spread over a grid of
-    screen regions so one textured area can't take the whole budget."""
+def best_tracks(ts: TrackSet, max_tracks=160, grid=(4, 3), min_frames=8, per_frame=30, hard_cap=600):
+    """Keep about max_tracks, preferring long tracks, spread over a grid of screen
+    regions so one textured area can't take the whole budget, and first making sure
+    every frame keeps per_frame tracks where it has them. Without that, a stretch of
+    blur or fast motion, where every track is short, lost all its tracks to longer
+    ones elsewhere and the solve dropped those frames (a shaky Pexels clip: 35 of 100
+    frames; a dash cam: 88 of 338). Coverage can take the count past max_tracks, up to
+    hard_cap."""
     ts = ts.drop_short(min_frames)
     if ts.count <= max_tracks:
         return ts
@@ -43,13 +48,28 @@ def best_tracks(ts: TrackSet, max_tracks=160, grid=(4, 3), min_frames=8):
     gx, gy = grid
     cell = (np.clip((p[:, 0] / ts.width * gx).astype(int), 0, gx - 1) * gy
             + np.clip((p[:, 1] / ts.height * gy).astype(int), 0, gy - 1))
-    order = {c: list(np.where(cell == c)[0][np.argsort(-life[cell == c])]) for c in np.unique(cell)}
-    chosen = []
-    while len(chosen) < max_tracks and any(order.values()):
-        for c in list(order):
-            if order[c]:
-                chosen.append(order[c].pop(0))
-                if len(chosen) >= max_tracks:
-                    break
-    mask = np.zeros(ts.count, bool); mask[chosen] = True
-    return ts.keep(mask)
+
+    def round_robin():
+        """Tracks in turn from each region, longest first in each."""
+        order = {c: list(np.where(cell == c)[0][np.argsort(-life[cell == c])]) for c in np.unique(cell)}
+        while any(order.values()):
+            for c in list(order):
+                if order[c]:
+                    yield order[c].pop(0)
+
+    chosen = np.zeros(ts.count, bool)
+    count = np.zeros(ts.visible.shape[1], int)
+    # 1. Coverage: a track is taken if it is on a frame that is still short of tracks.
+    for i in round_robin():
+        if chosen.sum() >= hard_cap:
+            break
+        if (count[ts.visible[i]] < per_frame).any():
+            chosen[i] = True
+            count += ts.visible[i]
+    # 2. The rest of the budget, as before.
+    for i in round_robin():
+        if chosen.sum() >= max_tracks:
+            break
+        if not chosen[i]:
+            chosen[i] = True
+    return ts.keep(chosen)

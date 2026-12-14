@@ -53,6 +53,11 @@ later.
   own OpenCV. Nothing else to install.
 
 ### Fixed
+- Shaky or blurry stretches lost their tracks: the tracker kept the 160 longest
+  tracks, and where every track is short (motion blur) none were kept, so the solve
+  dropped those frames (a shaky Pexels clip: 35 of 100). Every frame now keeps at
+  least 30 tracks where it has them; the clip now solves all 100 frames (at about
+  2 px, with a warning: people fill most of the frame).
 - The focal length was never measured on real footage (0 of 8 Pexels clips): the
   search refined from a few starting lenses and stopped short. It now reads the error
   over a ladder of lenses from 12 to 110 mm. 5 of 6 solved real clips are measured,
