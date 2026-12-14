@@ -2,16 +2,19 @@
 """Place on footage: click a surface in the shot, add an object on it.
 
 Runs over the footage in the Clip Editor (where the user already is), or in a 3D
-Viewport looking through the solved camera. The solved points are drawn coloured by
-how well they fit (green, yellow, red); hovering shows a target lying on the surface
-under the cursor (core/surface.py fits it from the nearby points); a click opens a
-menu of what to put there. Objects placed are outlined over the footage, since the
-Clip Editor doesn't show 3D objects. ESC or right-click ends the tool.
+Viewport looking through the solved camera. The user picks what to place first (a
+button in the panel: Set Floor, Cube, Text...), then hovers the shot: the solved
+points are drawn coloured by how well they fit (green, yellow, red), a target lies on
+the surface under the cursor (core/surface.py fits it from the nearby points) and a
+label next to the cursor says what a click will do. One click does it and ends the
+tool; Shift+click keeps it going. No menu: one opened on the click picked whatever
+was under the cursor when the button came up. Objects placed are outlined over the
+footage, since the Clip Editor doesn't show 3D objects. ESC or right-click ends it.
 """
 import math
 import numpy as np
 import bpy
-from bpy.types import Operator, Menu, Panel
+from bpy.types import Operator, Panel
 from mathutils import Vector, Matrix
 
 from .core import surface, lens, scene as scene_setup
@@ -24,9 +27,25 @@ KINDS = [
     ("TEXT", "Text", "Text lying on the surface, reading left to right", "FONT_DATA"),
     ("EMPTY", "Empty", "An empty to parent things to", "EMPTY_AXIS"),
     ("SHADOW", "Shadow Catcher", "A plane that only shows shadows cast on it", "SHADING_RENDERED"),
-    ("FLOOR", "Set as Floor", "Make this surface the floor and its centre the origin", "AXIS_TOP"),
-    ("WALL", "Set as Wall", "Make this surface a wall", "AXIS_FRONT"),
+    ("FLOOR", "Set Floor", "Click the ground in the shot: it becomes the floor, centred there", "AXIS_TOP"),
+    ("WALL", "Set Wall", "Click a wall in the shot: it becomes the scene's back wall (X axis along it)", "AXIS_FRONT"),
 ]
+KIND_NAMES = {k: name for k, name, _d, _i in KINDS}
+KIND_ICONS = {k: icon for k, _n, _d, icon in KINDS}
+
+
+def active_kind():
+    """What the running Place tool will place, or None when it isn't running."""
+    op = _state.get("op")
+    return getattr(op, "kind", None) if op is not None else None
+
+
+def hint(kind):
+    if kind == "FLOOR":
+        return "Click the ground in the shot"
+    if kind == "WALL":
+        return "Click a wall in the shot"
+    return f"Click in the shot to add a {KIND_NAMES[kind]}"
 
 
 # ── Adding things (also used by the tests) ─────────────────────────────────
@@ -296,14 +315,44 @@ def _draw(op, context):
         pairs = [(i, i + 1) for k in (0, 33) for i in range(k, k + 32)] + [(66, 67)]
         lines(_segments(q, pairs), TARGET)
     gpu.state.blend_set("NONE")
+    _draw_cursor_label(op, fit)
+
+
+def _draw_cursor_label(op, fit):
+    """Next to the cursor: what a click will do, or why it won't."""
+    import blf
+    if op.mouse is None:
+        return
+    if fit is None:
+        text, color = "No tracked points here", (1.0, 0.45, 0.4, 1.0)
+    elif op.kind in {"FLOOR", "WALL"}:
+        text, color = f"Click: {'floor' if op.kind == 'FLOOR' else 'wall'} here", TARGET
+    else:
+        text, color = f"Click: add {KIND_NAMES[op.kind]}", TARGET
+    size = 13 * bpy.context.preferences.system.ui_scale
+    font = 0
+    blf.size(font, size)
+    blf.enable(font, blf.SHADOW)
+    blf.shadow(font, 5, 0.0, 0.0, 0.0, 0.9)
+    blf.shadow_offset(font, 1, -1)
+    blf.color(font, *color)
+    blf.position(font, op.mouse[0] + 18, op.mouse[1] - 22, 0)
+    blf.draw(font, text)
+    blf.disable(font, blf.SHADOW)
 
 
 class AUTOSOLVE_OT_place(Operator):
     bl_idname = "autosolve.place"
     bl_label = "Place on Footage"
-    bl_description = ("Hover over the shot to see the surface under the cursor, click to put a "
-                      "plane, cube, text, empty or shadow catcher on it, or make it the floor or a "
-                      "wall. Works in the Clip Editor or a 3D Viewport. ESC or right-click to finish")
+    bl_description = ("Then click in the shot: AutoSolve finds the surface there from the tracked "
+                      "points. Shift+click to keep going, ESC to stop")
+
+    kind: bpy.props.EnumProperty(items=[k[:3] for k in KINDS], default="CUBE")
+
+    @classmethod
+    def description(cls, context, props):
+        desc = next(d for k, _n, d, _i in KINDS if k == props.kind)
+        return f"{desc}. {cls.bl_description}" if props.kind not in {"FLOOR", "WALL"} else desc
 
     @classmethod
     def poll(cls, context):
@@ -326,6 +375,13 @@ class AUTOSOLVE_OT_place(Operator):
         self.errors = [err.get(n, 0.0) for n in self.names]
 
     def invoke(self, context, event):
+        running = _state.get("op")
+        if running is not None:
+            # Already placing: another button just changes what a click places.
+            running.kind = self.kind
+            running.view.area.tag_redraw()
+            _status(context, running.kind)
+            return {"FINISHED"}
         view = _pick_view(context)
         if view is None:
             self.report({"WARNING"}, "Show the shot in a Clip Editor (or open a 3D Viewport) and try again")
@@ -336,6 +392,8 @@ class AUTOSOLVE_OT_place(Operator):
         self.view = view
         self.clip_name = _clip(context).name
         self.placed = []
+        self.mouse = None
+        self.done = False
         if view.kind == "VIEW_3D":
             view.rv3d.view_perspective = "CAMERA"
         self.read_points(context)
@@ -344,14 +402,13 @@ class AUTOSOLVE_OT_place(Operator):
         self.handle = (space, space.draw_handler_add(_draw, (self, context), "WINDOW", "POST_PIXEL"))
         with context.temp_override(area=view.area, region=view.region):
             context.window_manager.modal_handler_add(self)
-        context.workspace.status_text_set("Place on Footage: hover a surface, click to add  ·  "
-                                          "ESC / right-click: done")
+        _status(context, self.kind)
         view.area.tag_redraw()
         return {"RUNNING_MODAL"}
 
     def _fit(self, context, mx, my):
         clip = self.get_clip()
-        self.read_points(context)  # cheap, and right after an undo or Set as Floor
+        self.read_points(context)  # cheap, and right after an undo or Set Floor
         if len(self.X) < surface.MIN_POINTS:
             return None
         eye, ray = self.view.ray(context, clip, mx, my)
@@ -361,7 +418,7 @@ class AUTOSOLVE_OT_place(Operator):
         return fit
 
     def modal(self, context, event):
-        if self.get_clip() is None:
+        if self.get_clip() is None or self.done:
             return self._finish(context)
         if event.type in {"ESC", "RIGHTMOUSE"} and event.value == "PRESS":
             return self._finish(context)
@@ -369,14 +426,19 @@ class AUTOSOLVE_OT_place(Operator):
         mx, my = event.mouse_x - region.x, event.mouse_y - region.y
         inside = 0 <= mx < region.width and 0 <= my < region.height
         if event.type == "MOUSEMOVE":
+            self.mouse = (mx, my) if inside else None
             _state["fit"] = self._fit(context, mx, my) if inside else None
             self.view.area.tag_redraw()
             return {"RUNNING_MODAL"} if inside else {"PASS_THROUGH"}
         if event.type == "LEFTMOUSE" and event.value == "PRESS" and inside:
             if _state["fit"] is None:
-                self.report({"INFO"}, "Not enough tracked points here: try a spot with more points")
+                self.report({"WARNING"}, "No tracked points there: try a spot with more points")
                 return {"RUNNING_MODAL"}
-            bpy.ops.wm.call_menu(name=AUTOSOLVE_MT_place.bl_idname)
+            bpy.ops.autosolve.place_add(kind=self.kind)  # an operator, so it's one undo step
+            if not event.shift:
+                return self._finish(context)
+            _state["fit"] = self._fit(context, mx, my)
+            self.view.area.tag_redraw()
             return {"RUNNING_MODAL"}
         return {"PASS_THROUGH"}  # pan, zoom, frame changes, playback
 
@@ -386,6 +448,32 @@ class AUTOSOLVE_OT_place(Operator):
         context.workspace.status_text_set(None)
         _state.update(fit=None, op=None)
         self.view.area.tag_redraw()
+        _redraw_panels(context)
+        return {"FINISHED"}
+
+
+def _status(context, kind):
+    context.workspace.status_text_set(f"{hint(kind)}  ·  Shift+click: keep going  ·  ESC: stop")
+    _redraw_panels(context)
+
+
+def _redraw_panels(context):
+    for a in (context.window.screen.areas if context.window else []):
+        if a.type in {"CLIP_EDITOR", "VIEW_3D"}:
+            a.tag_redraw()
+
+
+class AUTOSOLVE_OT_place_done(Operator):
+    bl_idname = "autosolve.place_done"
+    bl_label = "Done"
+    bl_description = "Stop placing (ESC or right-click in the shot does the same)"
+
+    def execute(self, context):
+        op = _state.get("op")
+        if op is not None:
+            op.done = True  # the tool ends on its next event
+            op.view.area.tag_redraw()
+        _state.update(fit=None)
         return {"FINISHED"}
 
 
@@ -431,18 +519,6 @@ class AUTOSOLVE_OT_place_add(Operator):
         return {"FINISHED"}
 
 
-class AUTOSOLVE_MT_place(Menu):
-    bl_idname = "AUTOSOLVE_MT_place"
-    bl_label = "Place Here"
-
-    def draw(self, context):
-        layout = self.layout
-        for i, (kind, name, _desc, icon) in enumerate(KINDS):
-            if kind == "FLOOR":
-                layout.separator()
-            layout.operator(AUTOSOLVE_OT_place_add.bl_idname, text=name, icon=icon).kind = kind
-
-
 class AUTOSOLVE_PT_place_view3d(Panel):
     bl_label = "AutoSolve"
     bl_idname = "AUTOSOLVE_PT_place_view3d"
@@ -455,16 +531,11 @@ class AUTOSOLVE_PT_place_view3d(Panel):
         return context.scene.camera is not None and _clip(context) is not None
 
     def draw(self, context):
-        col = self.layout.column()
-        col.scale_y = 1.5
-        col.operator(AUTOSOLVE_OT_place.bl_idname, icon="PIVOT_CURSOR")
-        sub = self.layout.column(align=True)
-        sub.scale_y = 0.8
-        sub.label(text="Click a surface in the shot", icon="INFO")
-        sub.label(text="to put something on it.", icon="BLANK1")
+        from .ui import draw_scene_tools
+        draw_scene_tools(self.layout, context)
 
 
-classes = (AUTOSOLVE_OT_place, AUTOSOLVE_OT_place_add, AUTOSOLVE_MT_place, AUTOSOLVE_PT_place_view3d)
+classes = (AUTOSOLVE_OT_place, AUTOSOLVE_OT_place_done, AUTOSOLVE_OT_place_add, AUTOSOLVE_PT_place_view3d)
 
 
 def register():

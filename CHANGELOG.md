@@ -30,22 +30,23 @@ later.
   plane), a sun that casts a visible shadow, and an example cube on the tracked floor
   in view of the first frame. The scene is scaled so the camera is at eye height
   (1.6 m), so new objects come in at sensible sizes.
-- **Place on Footage.** After Create 3D Scene, hover over the shot in the Clip Editor
-  (or a 3D Viewport through the camera) and AutoSolve shows the surface under the
-  cursor, fitted from the tracked points. Click to add a plane, cube, text, empty or
-  shadow catcher lying on it, or to make it the floor or a wall; what you add is
-  outlined over the footage, and stays put if you set the floor afterwards. On the
-  test shots the surface found is within 5 degrees of the true one.
+- **Put things in the shot.** After Create 3D Scene, pick what you want (Set Floor, Set
+  Wall, Cube, Plane, Text, Empty, Shadow Catcher) and click in the shot, right in the
+  Clip Editor or in a 3D Viewport through the camera. AutoSolve fits the surface under
+  the cursor from the tracked points; a label at the cursor says what the click will
+  do. What you add is outlined over the footage, and stays put if you set the floor
+  afterwards. On the test shots the surface found is within 5 degrees of the true one.
 - **Level scenes.** Create 3D Scene finds the floor among the solved points and sets
   floor and origin from it, in one click with no dialog. Blender's default left the
   camera tilted 22-27 degrees on the test shots; it now comes out within 0.4-2.4
   degrees on most.
 - **Scene follows the clip.** Frame range, frame rate (23.976/29.97 exact) and
   resolution are set from the footage when you track.
-- **Simpler panel.** Four buttons: Auto-Track & Solve, Create 3D Scene, Apply
-  Smoothing, and Solve These Tracks for tracks you already have. The lens is optional
-  and out of the way; it's asked for only when a shot can't reveal it. Step 2 shows
-  the solve: tracks, error, focal length and how it was found.
+- **Simpler panel.** One panel that shows the next step: Auto-Track & Solve, then
+  Create 3D Scene, then the scene tools and Render Frame. A finished step becomes one
+  line (quality, error, lens); explanations are in the tooltips. The lens is optional
+  and out of the way; it's asked for only when a shot can't reveal it. Smoothing, Track
+  Again and Solve These Tracks (for tracks you already have) are one click away.
 - **More footage.** EXR, DPX, Cineon and TGA sequences; clips with frame offsets or
   sequences that don't start at frame 1. Variable frame rate footage is detected and
   refused instead of producing tracks on the wrong frames.

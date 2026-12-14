@@ -166,6 +166,12 @@ Done when those tests pass and a GUI walkthrough works: click the floor, Add Sha
 Catcher, render.
 
 **Status (2026-12-14): built, waiting for the GUI walkthrough.**
+- First GUI walkthrough by the user: Set Floor was hard to find after a solve (a menu
+  item, or a hint buried in the panel's text), and the menu that opened on the click
+  picked whatever was under the cursor when the mouse came up. Reworked: one panel
+  showing the next step, Set Floor / Set Wall and the things to add as buttons; pick
+  one, then one click in the shot does it (Shift+click to keep going), with a label at
+  the cursor. `tests/test_place.py` drives the click through the tool's event handler.
 - `tests/test_place.py` passes on clean_dolly, cine_dolly_50mm, phone_walk,
   phone_handheld, drone_orbit and gimbal_crane:
   - floor normals within 0.1-4.8 degrees at three spots per shot;

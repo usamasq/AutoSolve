@@ -188,5 +188,26 @@ assert d < 0.5, d
 z = np.array(plane.matrix_world.to_3x3().col[2])
 print(f"and it lies on the new floor: {math.degrees(math.acos(abs(z[2]) / np.linalg.norm(z))):.2f} deg")
 P._state.update(fit=None, op=None)
+
+# The tool as the user drives it: pick Cube, hover, click once. The cube lands under
+# the cursor and the tool ends (no menu in between); Shift+click keeps it running.
+removed = []
+op.kind, op.done, op.mouse = "CUBE", False, None
+op.handle = (NS(draw_handler_remove=lambda h, r: removed.append(h)), "handle")
+op._finish = lambda c: Op._finish(op, c)
+op._fit = lambda c, x, y: Op._fit(op, c, x, y)
+op.report = lambda *a: None
+view.area.tag_redraw = lambda: None
+P._state.update(op=op)
+ev = lambda t, v="NOTHING", shift=False: NS(type=t, value=v, mouse_x=int(mx), mouse_y=int(my), shift=shift)
+n0 = len(sc.objects)
+assert Op.modal(op, bpy.context, ev("MOUSEMOVE")) == {"RUNNING_MODAL"} and P._state["fit"] is not None
+assert Op.modal(op, bpy.context, ev("LEFTMOUSE", "PRESS", shift=True)) == {"RUNNING_MODAL"}
+assert Op.modal(op, bpy.context, ev("LEFTMOUSE", "PRESS")) == {"FINISHED"} and removed
+assert len(sc.objects) == n0 + 2 and P._state["op"] is None, (len(sc.objects), n0)
+cube = bpy.data.objects[op.placed[-1]]
+d = float(np.linalg.norm(view.project(bpy.context, clip, np.array(cube.matrix_world.translation))[0] - (mx, my)))
+print(f"clicked cube: {d:.1f} px from the click (its centre sits half a size above the surface)")
+assert d < 60, d
 addon.unregister()
 print("PLACE TESTS PASSED")

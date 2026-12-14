@@ -47,7 +47,7 @@ moving people and low texture. Each change is measured against the same shots
 
 Some camera moves can't reveal the focal length: a straight push-in, a slow slide on
 a long lens, a pure pan. AutoSolve detects this, keeps your value and tells you to
-check it. If you know your lens, enter it and open **Lens (optional)** and tick **I know the lens**.
+check it. If you know your lens, open **Lens** before tracking and tick **I know the lens**.
 
 ---
 
@@ -75,24 +75,30 @@ The packages include their own OpenCV; there is nothing else to install.
 In the **Motion Tracking** workspace, open the **AutoSolve** tab in the Movie Clip
 Editor's sidebar (press N) and open your footage.
 
-1. Press **Auto-Track & Solve**. The scene's frame range, frame rate and resolution
-   are set to match the clip. Progress shows in the panel; **ESC** cancels and leaves
-   the clip as it was.
-2. Read the result. A plain result is ready to use. A warning says what to check: a
-   lens the shot couldn't reveal (enter it right there and track again), or a high
-   error from moving objects.
-3. **Create 3D Scene** sets up the camera and footage background and finds the floor
-   itself, so the scene comes out level. To choose the floor yourself, select 3 tracks
-   on the ground first.
-4. **Place on Footage**: hover over the shot right there in the Clip Editor and the
-   surface under the cursor is shown. Click to add a plane, cube, text, empty or
-   shadow catcher on it, or to set it as the floor or a wall. What you add is outlined
-   over the footage. ESC or right-click when done, F12 to render. It works the same
-   in a 3D Viewport looking through the camera.
-5. Optional: **Apply Smoothing** to reduce jitter. It keeps the lens and the floor.
+The panel shows one step at a time.
+
+1. **Auto-Track & Solve.** The scene's frame range, frame rate and resolution are set
+   to match the clip. Progress shows in the panel; **ESC** cancels and leaves the clip
+   as it was. The result shrinks to one line: quality, error, lens. A warning says what
+   to check, for example a lens the shot couldn't reveal (enter it right there).
+2. **Create 3D Scene** sets up the camera, the footage behind the render and a floor
+   it finds itself, so the scene comes out level.
+3. **Put things in the shot.** Pick what you want, then click in the shot:
+   - **Set Floor** / **Set Wall**: click the ground (or a wall) in the footage. Use it
+     when the floor that was found isn't the one you want.
+   - **Cube, Plane, Text, Empty, Shadow**: click where it goes; it lies on the surface
+     under the cursor, fitted from the tracked points.
+
+   A label next to the cursor says what the click will do. One click places and ends
+   the tool; **Shift+click** keeps placing; **ESC** stops. What you add is outlined over
+   the footage. **Render Frame** (F12) shows the result. The same buttons are in a 3D
+   Viewport's sidebar, for placing while looking through the camera.
+
+Under **More**: Reduce Jitter (smoothing that keeps the lens and the floor), Create 3D
+Scene Again, Track Again.
 
 You don't need to know your lens; AutoSolve finds it. If you do know it, set it under
-**Lens (optional)** before tracking.
+**Lens** before tracking.
 
 Tracked by hand, or kept tracks from a run that failed? **Solve These Tracks** solves
 the tracks already on the clip with the same lens search and checks, and deletes none
@@ -141,7 +147,7 @@ autosolve/
 ├── operators.py         # Create 3D Scene, Apply Smoothing
 ├── properties.py        # Scene properties and settings
 ├── ui.py                # Sidebar panel in the Movie Clip Editor
-├── ui_place.py          # Place on Footage, over the shot
+├── ui_place.py          # Set Floor and adding things: click in the shot
 ├── core/                # The 0.3 pipeline behind "Auto-Track & Solve"
 │   ├── frames.py            # Reads clip frames (OpenCV, Blender's imbuf for EXR/DPX)
 │   ├── backends/lk.py       # The tracker (OpenCV Lucas-Kanade)
@@ -152,7 +158,7 @@ autosolve/
 │   ├── keyframes.py         # Picks the solve's keyframes from the tracks
 │   ├── floor.py             # Finds the ground plane for Create 3D Scene
 │   ├── scene.py             # Makes the scene render-ready (scale, cube, light, Cycles)
-│   ├── surface.py           # Fits the surface under the cursor for Place on Footage
+│   ├── surface.py           # Fits the surface under the cursor for the scene tools
 │   ├── lens.py              # The solved camera with lens distortion, for drawing over the shot
 │   ├── smoothing.py         # Track smoothing for Apply Smoothing
 │   └── ui_preview.py        # Auto-Track & Solve and Solve These Tracks

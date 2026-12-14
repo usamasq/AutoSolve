@@ -1,92 +1,60 @@
 # SPDX-FileCopyrightText: 2025 Usama Bin Shahid
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""AutoSolve's panel in the Movie Clip Editor: Track, Create 3D Scene, Refine."""
+"""AutoSolve's panel in the Movie Clip Editor.
+
+One panel that shows the next thing to do: Open Clip, then Auto-Track & Solve, then
+Create 3D Scene, then the scene tools (Set Floor, add things to the shot, Render).
+A finished step shrinks to one line. Explanations live in the buttons' tooltips, not
+in the panel.
+"""
 
 import bpy
 from bpy.types import Panel
 
-# ═══════════════════════════════════════════════════════════════════════════
-# HELPER: Determine current workflow phase
-# ═══════════════════════════════════════════════════════════════════════════
+from . import ui_place
+
+
+# ── State ──────────────────────────────────────────────────────────────────
 
 def get_workflow_phase(context):
-    """
-    Determine current phase:
-    - 'TRACK': No valid solve yet, or currently solving/retrying
-    - 'SCENE_SETUP': Solve valid, no camera with tracking animation yet
-    - 'REFINE': Camera with tracking animation exists
-    """
-    # If currently solving, always show TRACK phase
-    settings = context.scene.autosolve
-    if settings.is_solving:
+    """'TRACK' (no solve yet, or solving), 'SCENE_SETUP' (solved, no scene yet) or
+    'REFINE' (a camera follows the solve)."""
+    if context.scene.autosolve.is_solving:
         return 'TRACK'
-    
     clip = context.edit_movieclip
     if clip is None:
         return 'TRACK'
-    
-    # Check if solve is valid
-    has_solve = clip.tracking.reconstruction.is_valid
-    
-    # Check if ANY camera in scene has animation (from tracking)
-    has_tracking_camera = _find_tracking_camera(context) is not None
-    
-    if has_tracking_camera:
+    if _find_tracking_camera(context) is not None:
         return 'REFINE'
-    elif has_solve:
+    if clip.tracking.reconstruction.is_valid:
         return 'SCENE_SETUP'
-    else:
-        return 'TRACK'
+    return 'TRACK'
 
 
 def _find_tracking_camera(context):
-    """
-    Find a camera with tracking-derived animation for the CURRENT clip.
-    """
+    """A camera that follows the current clip's solve (constraint or baked)."""
     clip = context.edit_movieclip
     if not clip:
         return None
-    
-    # helper to check object
+    has_valid_solve = clip.tracking.reconstruction.is_valid
+
     def is_tracking_camera(obj):
         if not obj or obj.type != 'CAMERA':
             return False
-        
-        has_valid_solve = clip.tracking.reconstruction.is_valid
-            
-        # Check constraints
-        for constraint in obj.constraints:
-            if constraint.type == 'CAMERA_SOLVER':
-                # Explicit clip match
-                if hasattr(constraint, 'clip') and constraint.clip == clip:
+        for c in obj.constraints:
+            if c.type == 'CAMERA_SOLVER':
+                if c.clip == clip:
                     return True
-                # Implicit match: constraint.clip is None means "use active clip"
-                # Safe only if current clip has a valid solve (prevents false positive on switch)
-                if hasattr(constraint, 'clip') and constraint.clip is None and has_valid_solve:
+                # No clip set means "the scene's active clip": only trust it with a solve.
+                if c.clip is None and has_valid_solve:
                     return True
-        
-        # Check baked animation (fallback for constraints that were baked out)
-        if has_valid_solve:
-            if obj.animation_data and obj.animation_data.action:
-                return True
-                
-        return False
+        return bool(has_valid_solve and obj.animation_data and obj.animation_data.action)
 
-    # 1. Check Active Object (most likely candidate after setup)
-    if is_tracking_camera(context.view_layer.objects.active):
-        return context.view_layer.objects.active
-
-    # 2. Check Scene Camera
-    if is_tracking_camera(context.scene.camera):
-        return context.scene.camera
-    
-    # 3. Search all cameras
-    for obj in bpy.data.objects:
-        if obj.type == 'CAMERA' and is_tracking_camera(obj):
+    for obj in (context.view_layer.objects.active, context.scene.camera):
+        if is_tracking_camera(obj):
             return obj
-    
-    return None
+    return next((o for o in bpy.data.objects if is_tracking_camera(o)), None)
 
 
 def get_quality_rating(error, height=1080):
@@ -102,60 +70,7 @@ def get_quality_rating(error, height=1080):
         return 3, "Fair"
     elif error < 2.0:
         return 2, "Poor"
-    else:
-        return 1, "Bad"
-
-
-# ═══════════════════════════════════════════════════════════════════════════
-# MAIN PANEL
-# ═══════════════════════════════════════════════════════════════════════════
-
-class AUTOSOLVE_PT_main_panel(Panel):
-    """Main AutoSolve panel in the Movie Clip Editor."""
-    
-    bl_label = "AutoSolve"
-    bl_idname = "AUTOSOLVE_PT_main_panel"
-    bl_space_type = 'CLIP_EDITOR'
-    bl_region_type = 'TOOLS'
-    bl_category = "AutoSolve"
-    bl_order = 0
-    
-    def draw(self, context):
-        layout = self.layout
-        clip = context.edit_movieclip
-        if clip is None:
-            col = layout.column(align=True)
-            col.label(text="Open your footage to start", icon='INFO')
-            row = layout.row()
-            row.scale_y = 1.6
-            row.operator("clip.open", text="Open Clip", icon='FILEBROWSER')
-            return
-        
-        # Clip info - compact header with fingerprint indicator
-        row = layout.row()
-        row.label(text=clip.name, icon='SEQUENCE')
-        row.label(text=f"{clip.size[0]}x{clip.size[1]} | {clip.frame_duration}f")
-
-
-
-
-def _draw_result_message(layout, context):
-    """What the last Auto-Track & Solve wants the user to know, with the fix in reach."""
-    settings = context.scene.autosolve
-    if not settings.solve_warning:
-        return
-    box = layout.box()
-    col = box.column(align=True)
-    col.alert = not settings.has_solve
-    for i, line in enumerate(_wrap(settings.solve_warning, 40)):
-        col.label(text=line, icon='ERROR' if i == 0 else 'BLANK1')
-    if settings.has_solve and settings.report_focal_status == "ambiguous":
-        # Only ask for the lens when the shot couldn't measure it.
-        cam = context.edit_movieclip.tracking.camera
-        row = box.row(align=True)
-        row.prop(cam, "focal_length", text="Focal")
-        row.prop(cam, "sensor_width", text="Sensor")
-        box.prop(settings, "focal_known", text="Use this lens")
+    return 1, "Bad"
 
 
 def _wrap(text, width):
@@ -167,108 +82,150 @@ def _wrap(text, width):
             cur = f"{cur} {w}".strip()
     return lines + ([cur] if cur else [])
 
-# ═══════════════════════════════════════════════════════════════════════════
-# PHASE 1: TRACKING
-# ═══════════════════════════════════════════════════════════════════════════
 
-class AUTOSOLVE_PT_phase1_tracking(Panel):
-    """Phase 1: Tracking configuration and execution."""
-    
-    bl_label = "Step 1: Track"
-    bl_idname = "AUTOSOLVE_PT_phase1_tracking"
+# ── Pieces ─────────────────────────────────────────────────────────────────
+
+def _big(layout, op, text, icon, scale=1.8):
+    row = layout.row()
+    row.scale_y = scale
+    return row.operator(op, text=text, icon=icon)
+
+
+def _draw_result(layout, context):
+    """The solve in one line: quality, error, lens."""
+    settings = context.scene.autosolve
+    clip = context.edit_movieclip
+    error = settings.report_error if settings.has_solve else clip.tracking.reconstruction.average_error
+    stars, rating = get_quality_rating(error, clip.size[1])
+    col = layout.column(align=True)
+    col.label(text=f"{'★' * stars}{'☆' * (5 - stars)}  {rating}, {error:.2f} px", icon='CHECKMARK')
+    if settings.has_solve:
+        how = {"measured": "measured", "known": "as entered",
+               "ambiguous": "assumed"}.get(settings.report_focal_status, "")
+        col.label(text=f"Lens {settings.report_focal_mm:.0f} mm {how}, "
+                       f"{settings.report_tracks_used} tracks", icon='BLANK1')
+
+
+def _draw_message(layout, context):
+    """What the last Auto-Track & Solve wants the user to know, with the fix in reach."""
+    settings = context.scene.autosolve
+    if not settings.solve_warning:
+        return
+    box = layout.box()
+    col = box.column(align=True)
+    col.alert = not settings.has_solve
+    for i, line in enumerate(_wrap(settings.solve_warning, 38)):
+        col.label(text=line, icon='ERROR' if i == 0 else 'BLANK1')
+    if settings.has_solve and settings.report_focal_status == "ambiguous":
+        # Only ask for the lens when the shot couldn't measure it.
+        cam = context.edit_movieclip.tracking.camera
+        row = box.row(align=True)
+        row.prop(cam, "focal_length", text="Focal")
+        row.prop(cam, "sensor_width", text="Sensor")
+        box.prop(settings, "focal_known", text="Use this lens")
+
+
+def draw_scene_tools(layout, context):
+    """Set Floor / Set Wall, the things to add, and Render. Also drawn in the 3D View."""
+    active = ui_place.active_kind()
+    if active:
+        box = layout.box()
+        box.label(text=ui_place.hint(active), icon='RESTRICT_SELECT_OFF')
+        row = box.row()
+        row.operator("autosolve.place_done", text="Done", icon='CHECKMARK')
+
+    col = layout.column(align=True)
+    col.label(text="Ground")
+    row = col.row(align=True)
+    row.scale_y = 1.3
+    for kind in ("FLOOR", "WALL"):
+        op = row.operator("autosolve.place", text=ui_place.KIND_NAMES[kind],
+                          icon=ui_place.KIND_ICONS[kind], depress=(active == kind))
+        op.kind = kind
+
+    col = layout.column(align=True)
+    col.label(text="Add to the shot")
+    grid = col.grid_flow(row_major=True, columns=3, even_columns=True, align=True)
+    grid.scale_y = 1.3
+    for kind in ("CUBE", "PLANE", "TEXT", "EMPTY", "SHADOW"):
+        op = grid.operator("autosolve.place", text=ui_place.KIND_NAMES[kind],
+                           icon=ui_place.KIND_ICONS[kind], depress=(active == kind))
+        op.kind = kind
+
+    layout.separator()
+    row = layout.row()
+    row.scale_y = 1.5
+    row.operator("render.render", text="Render Frame (F12)", icon='RENDER_STILL')
+
+
+# ── Panels ─────────────────────────────────────────────────────────────────
+
+class AUTOSOLVE_PT_main_panel(Panel):
+    """AutoSolve: the next step, and the result of the last."""
+    bl_label = "AutoSolve"
+    bl_idname = "AUTOSOLVE_PT_main_panel"
     bl_space_type = 'CLIP_EDITOR'
     bl_region_type = 'TOOLS'
     bl_category = "AutoSolve"
-    bl_parent_id = "AUTOSOLVE_PT_main_panel"
-    
-    @classmethod
-    def poll(cls, context):
-        return context.edit_movieclip is not None
-    
-    def draw_header(self, context):
-        phase = get_workflow_phase(context)
-        if phase in ('SCENE_SETUP', 'REFINE'):
-            self.layout.label(text="", icon='CHECKMARK')
-        elif phase == 'TRACK':
-            self.layout.label(text="", icon='FORWARD')
-    
+    bl_order = 0
+
     def draw(self, context):
         layout = self.layout
+        clip = context.edit_movieclip
         settings = context.scene.autosolve
+        if clip is None:
+            layout.label(text="Open your footage to start")
+            _big(layout, "clip.open", "Open Clip", 'FILEBROWSER')
+            return
+
+        if settings.is_solving:
+            col = layout.column(align=True)
+            col.label(text=settings.solve_status, icon='TIME')
+            col.prop(settings, "solve_progress", text="")
+            col.label(text="ESC to cancel", icon='BLANK1')
+            return
+
         phase = get_workflow_phase(context)
-        
-        # Single outer box for the entire phase
-        outer_box = layout.box()
-        
         if phase == 'TRACK':
-            # ══════════════════════════════════════════════
-            # ACTIVE PHASE
-            # ══════════════════════════════════════════════
-            clip = context.edit_movieclip
-            has_tracks = len(clip.tracking.tracks) > 0
-            has_solve = clip.tracking.reconstruction.is_valid
-            
-            # Main action
-            if settings.is_solving:
-                col = outer_box.column(align=True)
-                col.label(text=settings.solve_status, icon='TIME')
-                col.prop(settings, "solve_progress", text="")
-                col.label(text="Press ESC to cancel", icon='CANCEL')
-            elif has_tracks and not has_solve:
-                # The clip has tracks but no solve: the user's own, or kept from a failed run.
-                row = outer_box.row()
-                row.scale_y = 2.0
-                row.operator("autosolve.core_track_solve", text="Auto-Track & Solve", icon='PLAY')
-                row = outer_box.row()
-                row.operator("autosolve.solve_tracks", text="Solve These Tracks", icon='CAMERA_DATA')
-            else:
-                # Fresh clip - full auto workflow
-                outer_box.label(text="One-click camera tracking", icon='LIGHT')
-                outer_box.separator()
-                
-                row = outer_box.row()
-                row.scale_y = 2.0
-                row.operator("autosolve.core_track_solve", text="Auto-Track & Solve", icon='PLAY')
-            
-            if not settings.is_solving:
-                _draw_result_message(outer_box, context)
-        
-        else:
-            # ══════════════════════════════════════════════
-            # COMPLETED
-            # ══════════════════════════════════════════════
-            
-            outer_box.label(text="Camera solved", icon='CHECKMARK')
-            _draw_result_message(outer_box, context)
-            
-            row = outer_box.row()
-            row.scale_y = 1.4
-            row.operator("autosolve.core_track_solve", text="Track Again", icon='FILE_REFRESH')
+            layout.label(text="1. Track the camera")
+            _big(layout, "autosolve.core_track_solve", "Auto-Track & Solve", 'PLAY')
+            if len(clip.tracking.tracks) > 0:
+                # The user's own tracks, or kept from a failed run.
+                layout.operator("autosolve.solve_tracks", text="Solve These Tracks", icon='CAMERA_DATA')
+            _draw_message(layout, context)
+            return
+
+        _draw_result(layout, context)
+        _draw_message(layout, context)
+        if phase == 'SCENE_SETUP':
+            layout.separator()
+            layout.label(text="2. Make the 3D scene")
+            _big(layout, "autosolve.setup_scene", "Create 3D Scene", 'SCENE_DATA')
+            return
+
+        layout.separator()
+        layout.label(text="3. Put things in the shot")
+        draw_scene_tools(layout, context)
 
 
 class AUTOSOLVE_PT_lens(Panel):
     """The camera's lens, for when it's known. Most shots don't need it."""
-    
-    bl_label = "Lens (optional)"
+    bl_label = "Lens"
     bl_idname = "AUTOSOLVE_PT_lens"
     bl_space_type = 'CLIP_EDITOR'
     bl_region_type = 'TOOLS'
     bl_category = "AutoSolve"
-    bl_parent_id = "AUTOSOLVE_PT_phase1_tracking"
+    bl_parent_id = "AUTOSOLVE_PT_main_panel"
     bl_options = {'DEFAULT_CLOSED'}
-    
+
     @classmethod
     def poll(cls, context):
-        return context.edit_movieclip is not None
-    
+        return context.edit_movieclip is not None and get_workflow_phase(context) == 'TRACK'
+
     def draw(self, context):
         layout = self.layout
         settings = context.scene.autosolve
         cam = context.edit_movieclip.tracking.camera
-        col = layout.column(align=True)
-        col.scale_y = 0.8
-        col.label(text="AutoSolve finds the lens itself.", icon='INFO')
-        col.label(text="Only set it if you know it.", icon='BLANK1')
         layout.prop(settings, "focal_known", text="I know the lens")
         col = layout.column(align=True)
         col.active = settings.focal_known
@@ -276,153 +233,36 @@ class AUTOSOLVE_PT_lens(Panel):
         col.prop(cam, "sensor_width", text="Sensor Width")
 
 
-# ═══════════════════════════════════════════════════════════════════════════
-# PHASE 2: SCENE SETUP
-# ═══════════════════════════════════════════════════════════════════════════
-
-class AUTOSOLVE_PT_phase2_scene(Panel):
-    """Phase 2: Scene setup after successful solve."""
-    
-    bl_label = "Step 2: Setup Scene"
-    bl_idname = "AUTOSOLVE_PT_phase2_scene"
+class AUTOSOLVE_PT_more(Panel):
+    """Less common: smoothing, and starting a step over."""
+    bl_label = "More"
+    bl_idname = "AUTOSOLVE_PT_more"
     bl_space_type = 'CLIP_EDITOR'
     bl_region_type = 'TOOLS'
     bl_category = "AutoSolve"
     bl_parent_id = "AUTOSOLVE_PT_main_panel"
-    
+    bl_options = {'DEFAULT_CLOSED'}
+
     @classmethod
     def poll(cls, context):
-        if context.edit_movieclip is None:
-            return False
-        return context.edit_movieclip.tracking.reconstruction.is_valid
-    
-    def draw_header(self, context):
-        phase = get_workflow_phase(context)
-        if phase == 'REFINE':
-            self.layout.label(text="", icon='CHECKMARK')
-        elif phase == 'SCENE_SETUP':
-            self.layout.label(text="", icon='FORWARD')
-    
-    def draw(self, context):
-        layout = self.layout
-        clip = context.edit_movieclip
-        recon = clip.tracking.reconstruction
-        settings = context.scene.autosolve
-        phase = get_workflow_phase(context)
-        
-        # Single outer box for the entire phase
-        outer_box = layout.box()
-        
-        # Solve summary
-        if settings.has_solve:
-            report_box = outer_box.box()
-            report_box.label(text="Solve Summary", icon='TEXT')
-            row = report_box.row()
-            col1 = row.column()
-            col2 = row.column()
-            col1.label(text="Tracks:")
-            col2.label(text=f"{settings.report_tracks_used} of {settings.report_tracks_written} used")
-            col1.label(text="Error:")
-            col2.label(text=f"{settings.report_error:.2f} px")
-            col1.label(text="Focal length:")
-            how = {"measured": "measured", "known": "as entered",
-                   "ambiguous": "assumed"}.get(settings.report_focal_status, "")
-            col2.label(text=f"{settings.report_focal_mm:.1f} mm {f'({how})' if how else ''}")
-            col1.label(text="Quality:")
-            stars, rating_text = get_quality_rating(settings.report_error, clip.size[1])
-            col2.label(text=f"{'★' * stars}{'☆' * (5 - stars)} ({rating_text})")
-            col1.label(text="Time:")
-            col2.label(text=f"{settings.report_total_time:.0f} s")
-            outer_box.separator()
-        else:
-            # A solve made some other way (Blender's own Solve Camera): rate it from the clip.
-            stars, rating_text = get_quality_rating(recon.average_error, clip.size[1])
-            outer_box.label(text=f"Solve error {recon.average_error:.2f} px  {'★' * stars}{'☆' * (5 - stars)}",
-                            icon='TEXT')
+        return (context.edit_movieclip is not None and not context.scene.autosolve.is_solving
+                and get_workflow_phase(context) != 'TRACK')
 
-        if phase == 'SCENE_SETUP':
-            # ══════════════════════════════════════════════
-            # ACTIVE PHASE
-            # ══════════════════════════════════════════════
-            
-            # Action button
-            row = outer_box.row()
-            row.scale_y = 2.0
-            row.operator("autosolve.setup_scene", text="Create 3D Scene", icon='SCENE_DATA')
-        
-        else:
-            # ══════════════════════════════════════════════
-            # COMPLETED
-            # ══════════════════════════════════════════════
-            
-            outer_box.label(text="Scene ready", icon='CHECKMARK')
-            row = outer_box.row()
-            row.scale_y = 1.5
-            row.operator("autosolve.place", text="Place on Footage", icon='PIVOT_CURSOR')
-            col = outer_box.column(align=True)
-            col.scale_y = 0.8
-            col.label(text="Press F12 to render: the cube sits", icon='INFO')
-            col.label(text="on the floor and casts a shadow.", icon='BLANK1')
-            col.label(text="Scale assumes the camera at 1.6 m.", icon='BLANK1')
-            col.label(text="To pick the floor yourself, select", icon='BLANK1')
-            col.label(text="3 ground tracks and click again.", icon='BLANK1')
-            col.label(text="Place on Footage: hover the shot and", icon='BLANK1')
-            col.label(text="click a surface to add things on it.", icon='BLANK1')
-            outer_box.operator("autosolve.setup_scene", text="Create 3D Scene Again", icon='FILE_REFRESH')
-
-
-# ═══════════════════════════════════════════════════════════════════════════
-# PHASE 3: REFINE
-# ═══════════════════════════════════════════════════════════════════════════
-
-class AUTOSOLVE_PT_phase3_refine(Panel):
-    """Phase 3: Refinement tools after scene setup."""
-    
-    bl_label = "Step 3: Refine (optional)"
-    bl_idname = "AUTOSOLVE_PT_phase3_refine"
-    bl_space_type = 'CLIP_EDITOR'
-    bl_region_type = 'TOOLS'
-    bl_category = "AutoSolve"
-    bl_parent_id = "AUTOSOLVE_PT_main_panel"
-    
-    @classmethod
-    def poll(cls, context):
-        # Show if ANY camera with tracking animation exists
-        return _find_tracking_camera(context) is not None
-    
-    def draw_header(self, context):
-        self.layout.label(text="", icon='FORWARD')
-    
     def draw(self, context):
         layout = self.layout
         settings = context.scene.autosolve
-        
-        # Single outer box for the entire phase
-        outer_box = layout.box()
-        
-        # Smoothing tools
-        outer_box.label(text="Reduce Jitter:", icon='MOD_SMOOTH')
-        
-        # Strength slider
-        col = outer_box.column(align=True)
-        col.prop(settings, "track_smooth_factor", text="Smoothing", slider=True)
-        
-        # Button
-        row = outer_box.row(align=True)
-        row.scale_y = 1.4
-        row.operator("autosolve.smooth_tracks", text="Apply Smoothing", icon='CURVE_PATH')
+        if get_workflow_phase(context) == 'REFINE':
+            col = layout.column(align=True)
+            col.prop(settings, "track_smooth_factor", text="Smoothing", slider=True)
+            col.operator("autosolve.smooth_tracks", text="Reduce Jitter", icon='MOD_SMOOTH')
+            layout.operator("autosolve.setup_scene", text="Create 3D Scene Again", icon='FILE_REFRESH')
+        layout.operator("autosolve.core_track_solve", text="Track Again", icon='FILE_REFRESH')
 
-
-# ═══════════════════════════════════════════════════════════════════════════
-# REGISTRATION
-# ═══════════════════════════════════════════════════════════════════════════
 
 classes = (
     AUTOSOLVE_PT_main_panel,
-    AUTOSOLVE_PT_phase1_tracking,
     AUTOSOLVE_PT_lens,
-    AUTOSOLVE_PT_phase2_scene,
-    AUTOSOLVE_PT_phase3_refine,
+    AUTOSOLVE_PT_more,
 )
 
 
@@ -434,6 +274,3 @@ def register():
 def unregister():
     for cls in reversed(classes):
         bpy.utils.unregister_class(cls)
-
-
-

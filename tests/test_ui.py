@@ -99,8 +99,25 @@ settings.has_solve = True
 settings.solve_warning, settings.report_focal_status = "", rep["focal"]
 items = draw_all(clip, "after solve")
 print("   " + " | ".join(items))
-assert "Solve Summary" in items and "<autosolve.setup_scene>" in items, items
+assert any(" px" in t for t in items) and "<autosolve.setup_scene>" in items, items
 assert not any("markers" in t for t in items), "no leftover classic report"
+assert "<autosolve.core_track_solve>" not in items[:items.index("<autosolve.setup_scene>")], \
+    "after a solve the next step comes first, Track Again goes under More"
+
+# Scene made: the panel shows the scene tools, with Set Floor in plain sight, and the
+# explanations stay in tooltips (a handful of labels, not paragraphs).
+blender_ctx = importlib.import_module(addon.__name__ + ".autosolve.core.blender_ctx")
+with blender_ctx.clip_editor(clip):
+    assert bpy.ops.autosolve.setup_scene() == {"FINISHED"}
+assert ui.get_workflow_phase(types.SimpleNamespace(
+    edit_movieclip=clip, scene=bpy.context.scene, view_layer=bpy.context.view_layer)) == "REFINE"
+items = draw_all(clip, "scene ready")
+print("   " + " | ".join(items))
+for need in ("<autosolve.place>", "<render.render>", "<autosolve.smooth_tracks>"):
+    assert need in items, (need, items)
+assert items.count("<autosolve.place>") == 7, items  # Floor, Wall and five things to add
+labels = [t for t in items if not t.startswith(("<", "["))]
+assert len(labels) <= 8, labels
 
 # Scene matches the clip.
 sc = bpy.context.scene
