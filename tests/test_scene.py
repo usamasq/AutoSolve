@@ -89,6 +89,11 @@ def check_render_ready():
         assert np.median(errs) < 1.0, np.median(errs)
     # A small render: the footage is behind the CG, and the cube's shadow darkens it.
     assert sc.render.engine == "CYCLES" and sc.render.film_transparent
+    if sys.platform == "win32" and os.environ.get("CI"):
+        # Rendering initialises Blender's GPU backend, which crashes on GitHub's headless
+        # Windows runners (no Vulkan, broken OpenGL fallback). Linux and macOS render.
+        print("render check skipped on Windows CI")
+        return
     sc.render.resolution_percentage = 25
     sc.cycles.samples, sc.cycles.use_denoising = 16, False
     out = os.path.join(bpy.app.tempdir, "autosolve_render_%s.png")
