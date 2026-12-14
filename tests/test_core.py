@@ -33,4 +33,22 @@ assert [m.frame for m in t0.markers if m.mute] == [41]
 assert [m.frame for m in t1.markers if m.mute] == [11, 26]
 back = T.read_from_clip(clip)
 assert (back.visible == vis).all() and np.allclose(back.xy[vis], xy[vis], atol=1e-3)
+
+# keyframes.choose: a moving camera gives a pair with parallax; a pure pan gives none.
+from autosolve.core import keyframes as K
+rng = np.random.default_rng(0)
+X = np.c_[rng.uniform(-4, 4, 120), rng.uniform(-2, 2, 120), rng.uniform(6, 20, 120)]
+def project(R, t, f=800.0, w=960, h=540):
+    P = (X - t) @ R.T
+    return np.c_[f * P[:, 0] / P[:, 2] + w / 2, f * P[:, 1] / P[:, 2] + h / 2]
+def rot_y(a):
+    return np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]])
+frames = 40
+dolly = np.stack([project(np.eye(3), np.array([0.05 * i, 0, 0])) for i in range(frames)], 1)
+pan = np.stack([project(rot_y(0.004 * i), np.zeros(3)) for i in range(frames)], 1)
+vis = np.ones((120, frames), bool)
+kf = K.choose(TrackSet(dolly, vis, 960, 540))
+print("keyframes for a dolly:", kf)
+assert kf is not None and kf[1] - kf[0] >= 10, kf
+assert K.choose(TrackSet(pan, vis, 960, 540)) is None, "a pan has no parallax"
 print("ALL CORE TESTS PASSED")

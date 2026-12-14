@@ -19,6 +19,9 @@ later.
 - **Your work is safe.** AutoSolve asks before replacing existing tracks. If the
   solve fails, errors or you press ESC, your tracks, camera settings and previous
   solve are restored exactly.
+- **Faster.** The solve takes a median of 7 s on the benchmark shots, down from 27 s,
+  and 28 s on a 10-second clip, down from 84 s. AutoSolve picks the solve's keyframes
+  from the tracks itself instead of Blender's slow search.
 - **ESC cancels** at any point, tracking or solving. Blender keeps redrawing and
   shows progress during the solve.
 - **Ready to render.** Create 3D Scene gives a scene that renders the shot with CG in

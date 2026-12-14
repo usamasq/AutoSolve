@@ -69,10 +69,12 @@ Do this first: every other feature waits on the solve.
 **Status (2026-12-14):**
 - Keyframe reuse took the benchmark median from 27 s to 13 s, with the same results.
 - The solve runs one Blender solve per step: Blender redraws, and ESC works.
-- Not done: a 10-second shot (`long_walk`) still takes 84 s, in 22-24 s steps.
-  Blender's keyframe selection grows with the frame count. Next: choose keyframes
-  from AutoSolve's own tracks (parallax and shared tracks between frame pairs, in
-  numpy) and solve with selection off.
+- AutoSolve chooses keyframes from its own tracks (parallax and shared tracks between
+  frame pairs), falling back to Blender's selection. With that:
+  - the benchmark median is 7 s, with 21/23 usable;
+  - the 10-second `long_walk` takes 28 s, down from 84 s, which meets the 30 s target;
+  - its longest steps are still 4.5-7.6 s (bundle adjustment over 240 frames);
+  - on the 60-frame shots the longest step is 1.8 s.
 - Tried and dropped: selecting keyframes on the 60 longest tracks was 2x faster but
   lost 2 shots.
 - Found on the way: pruning's undo wrote through marker references a solve had made

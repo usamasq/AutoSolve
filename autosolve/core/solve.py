@@ -108,7 +108,7 @@ def _equiv(clip, mm35):
     return mm35 * clip.tracking.camera.sensor_width / 36.0
 
 
-def _focal_probe(clip, f_user, log):  # a generator: see solve_steps
+def _focal_probe(clip, f_user, log, ours=None):  # a generator: see solve_steps
     """Refine the focal length from several starting points.
 
     Many camera moves (a push-in, a slow slide, a pan) do not pin down the focal
@@ -129,10 +129,16 @@ def _focal_probe(clip, f_user, log):  # a generator: see solve_steps
     def refine_from(f, keys=None):
         """keys: reuse these keyframes; None: select them for this start."""
         _set_camera_state(clip, (f, *k))
+        keys = keys or ours
         if keys:
             obj.keyframe_a, obj.keyframe_b = keys
         yield "Measuring the lens"
         r = _solve(clip, refine_focal=True, kf=_Keyframes(clip, chosen=bool(keys)))
+        if not r["valid"] and keys:
+            # The given keyframes didn't work from this start: let Blender choose.
+            _set_camera_state(clip, (f, *k))
+            yield "Measuring the lens"
+            r = _solve(clip, refine_focal=True, kf=_Keyframes(clip))
         f1 = clip.tracking.camera.focal_length
         log(f"  focal probe {f:6.1f} -> {f1:6.1f} mm  error={r.get('error')}")
         keys = (obj.keyframe_a, obj.keyframe_b)
@@ -183,7 +189,7 @@ def auto_solve(clip, **kw):
 
 def solve_steps(clip, target_error=0.5, prune_factor=3.0, min_tracks=24, max_prune_rounds=4,
                 refine_lens=True, focal_known=False, try_tripod=True, max_error=3.0, log=print,
-                reuse_keyframes=True):
+                reuse_keyframes=True, own_keyframes=True):
     """The automated solve, as a generator: it yields a short status message before each
     of Blender's solves, so a modal operator can redraw and handle ESC between them, and
     returns the report (StopIteration.value). Leaves the best reconstruction on the clip.
@@ -198,12 +204,23 @@ def solve_steps(clip, target_error=0.5, prune_factor=3.0, min_tracks=24, max_pru
         return {"valid": False, "reason": "too_few_tracks", "steps": steps, "focal": "unknown",
                 "message": f"Only {n0} tracks; at least 8 are needed."}
     kf = _Keyframes(clip, reuse_keyframes)
+    ours = None
+    if own_keyframes and reuse_keyframes:
+        # Keyframes from the tracks' own parallax: milliseconds, where Blender's selection
+        # takes seconds per solve and grows with the clip's length.
+        from . import keyframes
+        from .tracks import read_from_clip
+        try:
+            ours = keyframes.choose(read_from_clip(clip, _camera(clip)))
+        except Exception as e:  # never let a heuristic stop a solve
+            log(f"  own keyframes failed: {e}")
+        log(f"  own keyframes: {ours}")
     focal = "known" if focal_known or not refine_lens else "unknown"
     best_probe = None
     f_user = clip.tracking.camera.focal_length
     if refine_lens and not focal_known:
         # A bad focal guess can make the solve fail outright; measure it if the shot allows.
-        f_meas, focal, best_probe = yield from _focal_probe(clip, f_user, log)
+        f_meas, focal, best_probe = yield from _focal_probe(clip, f_user, log, ours)
         steps.append((f"focal_{focal}", {"valid": f_meas is not None, "error": None}))
         if f_meas is not None:
             clip.tracking.camera.focal_length = f_meas
@@ -211,8 +228,16 @@ def solve_steps(clip, target_error=0.5, prune_factor=3.0, min_tracks=24, max_pru
             obj = _camera(clip)
             obj.keyframe_a, obj.keyframe_b = best_probe[3]
             kf.chosen = True
+    if not kf.chosen and ours:
+        obj = _camera(clip)
+        obj.keyframe_a, obj.keyframe_b = ours
+        kf.chosen = True
     yield "Solving the camera"
     res = _solve(clip, kf=kf)  # (the probes leave their own solve on the clip)
+    if not res["valid"] and ours and not best_probe:
+        kf.chosen = False  # our keyframes failed: let Blender choose
+        yield "Solving the camera"
+        res = _solve(clip, kf=kf)
     steps.append(("solve", res))
     if refine_lens and not focal_known and best_probe and (
             not res["valid"] or res["error"] > 1.5 * best_probe[0]):

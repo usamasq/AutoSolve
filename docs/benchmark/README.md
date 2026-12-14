@@ -77,8 +77,18 @@ them) keeps the same result as the table above, 20/23 usable, with 1 wrong solve
 no warning (phone_lowlight), and halves the time: core's median went from 27 s to 13 s.
 
 On `long_walk`, a 240-frame (10 s) shot that `gen_shots.py` renders only when named,
-the solve takes 84 s, against 1.7 s for tracking. Each lens-probe solve takes 22-24 s
+that solve took 84 s, against 1.7 s for tracking. Each lens-probe solve took 22-24 s
 there, because Blender's keyframe selection grows with the frame count.
+
+AutoSolve now chooses the keyframes itself from the tracks' parallax
+(`core/keyframes.py`, milliseconds), and uses Blender's selection only as a fallback.
+With that:
+- the benchmark gives 21/23 usable with a 7 s median;
+- `long_walk` takes 28 s;
+- the longest single step on `clean_dolly` is 1.8 s.
+
+Wrong with no warning goes to 2: `phone_lowlight` as before, and `drone_forward`,
+which became usable (0.11° rotation error) with its focal length 8% off.
 
 ## History
 

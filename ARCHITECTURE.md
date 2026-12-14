@@ -38,9 +38,12 @@ Three rules guide changes:
 - **`core/tracks.py`**: writes the `TrackSet` to the camera tracking object.
 - **`core/solve.py`**, `solve_steps(clip)`: a generator that yields before each of
   Blender's solves and returns the report (`auto_solve` runs it to the end).
-  **Keyframes:** Blender's automatic keyframe selection is most of a solve's cost, and
-  what it picks depends on the starting focal length. Each probe start selects its own
-  keyframes, and every later solve reuses the best probe's.
+  **Keyframes:** Blender's automatic keyframe selection is most of a solve's cost and
+  grows with the clip's length. `core/keyframes.py` picks the pair from the tracks
+  instead: many shared tracks, rigid (a fundamental matrix explains them), and with
+  parallax (the residual a homography leaves). Blender's selection runs only if no
+  pair qualifies or a solve on that pair fails. Later solves reuse the best probe's
+  keyframes.
   **Markers across solves:** a solve can reallocate marker arrays, so code that mutes
   markers and later unmutes them records track names and frames, never marker
   references (writing through a stale one corrupts memory and crashes Blender).
