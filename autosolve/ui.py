@@ -148,7 +148,8 @@ def draw_scene_tools(layout, context):
     grid = col.grid_flow(row_major=True, columns=3, even_columns=True, align=True)
     grid.scale_y = 1.3
     for kind in ("CUBE", "PLANE", "TEXT", "EMPTY", "SHADOW"):
-        op = grid.operator("autosolve.place", text=ui_place.KIND_NAMES[kind],
+        # "Shadow Catcher" doesn't fit a third of the sidebar; its tooltip says the rest.
+        op = grid.operator("autosolve.place", text="Shadow" if kind == "SHADOW" else ui_place.KIND_NAMES[kind],
                            icon=ui_place.KIND_ICONS[kind], depress=(active == kind))
         op.kind = kind
 
