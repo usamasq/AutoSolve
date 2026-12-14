@@ -19,7 +19,10 @@ class _Keyframes:
     a 60-frame shot). The frames it picks depend on the focal length it starts from: a
     badly wrong one can pick two neighbouring frames, and the solve never recovers. So
     each focal-probe start selects its own keyframes, and every solve after the probe
-    reuses the best probe's (libmv stores them on the tracking object)."""
+    reuses the best probe's (libmv stores them on the tracking object).
+
+    Selecting on a subset of tracks (the 60 longest) was 2x faster but lost 2 of 23
+    benchmark shots, so selection uses all tracks."""
 
     def __init__(self, clip, reuse=True, chosen=False):
         self.clip, self.reuse, self.chosen = clip, reuse, chosen
@@ -105,22 +108,6 @@ def _equiv(clip, mm35):
     return mm35 * clip.tracking.camera.sensor_width / 36.0
 
 
-def _select_keyframes(clip, message):
-    """Have Blender pick keyframes (a generator step). Selection cost grows with the
-    number of tracks (6.1 s with 160, 1.8 s with 60 on a 60-frame shot), so it runs on
-    the longest tracks only; solves after it use all tracks on those keyframes."""
-    obj = _camera(clip)
-    subset = sorted(obj.tracks, key=lambda t: -len(t.markers))[:SELECT_TRACKS]
-    keep = {t.name for t in subset}
-    muted = _mute([t for t in obj.tracks if t.name not in keep], True)
-    try:
-        yield message
-        r = _solve(clip, kf=_Keyframes(clip))
-    finally:
-        _mute_undo(muted, clip)
-    return r["valid"]
-
-
 def _focal_probe(clip, f_user, log):  # a generator: see solve_steps
     """Refine the focal length from several starting points.
 
@@ -144,9 +131,6 @@ def _focal_probe(clip, f_user, log):  # a generator: see solve_steps
         _set_camera_state(clip, (f, *k))
         if keys:
             obj.keyframe_a, obj.keyframe_b = keys
-        elif (yield from _select_keyframes(clip, "Measuring the lens")):
-            keys = (obj.keyframe_a, obj.keyframe_b)
-        _set_camera_state(clip, (f, *k))
         yield "Measuring the lens"
         r = _solve(clip, refine_focal=True, kf=_Keyframes(clip, chosen=bool(keys)))
         f1 = clip.tracking.camera.focal_length
@@ -184,7 +168,6 @@ def _focal_probe(clip, f_user, log):  # a generator: see solve_steps
     return None, "ambiguous", best
 
 
-SELECT_TRACKS = 60  # tracks Blender selects keyframes on
 AGREE = 1.10  # probe results within 10% of each other count as one measured focal length
 
 
@@ -228,8 +211,6 @@ def solve_steps(clip, target_error=0.5, prune_factor=3.0, min_tracks=24, max_pru
             obj = _camera(clip)
             obj.keyframe_a, obj.keyframe_b = best_probe[3]
             kf.chosen = True
-    if not kf.chosen and reuse_keyframes and (yield from _select_keyframes(clip, "Solving the camera")):
-        kf.chosen = True
     yield "Solving the camera"
     res = _solve(clip, kf=kf)  # (the probes leave their own solve on the clip)
     steps.append(("solve", res))

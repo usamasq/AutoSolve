@@ -40,8 +40,7 @@ Three rules guide changes:
   Blender's solves and returns the report (`auto_solve` runs it to the end).
   **Keyframes:** Blender's automatic keyframe selection is most of a solve's cost, and
   what it picks depends on the starting focal length. Each probe start selects its own
-  keyframes, on the 60 longest tracks (selection cost grows with the track count), and
-  every later solve reuses the best probe's.
+  keyframes, and every later solve reuses the best probe's.
   **Markers across solves:** a solve can reallocate marker arrays, so code that mutes
   markers and later unmutes them records track names and frames, never marker
   references (writing through a stale one corrupts memory and crashes Blender).
