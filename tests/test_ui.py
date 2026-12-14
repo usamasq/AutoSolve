@@ -9,6 +9,7 @@ Also checks that Auto-Track & Solve matches the scene to the clip (frame range,
 frame rate, resolution) without the user doing it.
 """
 import os, sys, types, importlib
+sys.stdout.reconfigure(encoding="utf-8")  # the star rating, on Windows consoles
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 sys.path.insert(0, os.path.dirname(os.path.abspath(ROOT)))
 import bpy
