@@ -17,7 +17,20 @@ import numpy as np
 
 def choose(ts, max_candidates=30, min_shared=24, min_parallax_px=1.0):
     """Returns (keyframe_a, keyframe_b) as clip frames, or None when no pair has enough
-    shared tracks and parallax (then Blender's own selection should run)."""
+    shared tracks and parallax (then Blender's own selection should run).
+
+    Parallax is the median point's. When no pair has enough, the upper quartile's: in an
+    aerial most points lie on near-flat distant ground and the parallax is in the rest
+    (buildings, trees). Not always the quartile: where people fill the frame it picked a
+    pair that lost 30 of 100 frames on the shaky Pexels street."""
+    for q in (50, 75):
+        keys = _choose(ts, max_candidates, min_shared, min_parallax_px, q)
+        if keys is not None:
+            return keys
+    return None
+
+
+def _choose(ts, max_candidates, min_shared, min_parallax_px, q):
     import cv2
     T = ts.length
     if T < 3:
@@ -43,7 +56,7 @@ def choose(ts, max_candidates=30, min_shared=24, min_parallax_px=1.0):
             if H is None:
                 continue
             proj = cv2.perspectiveTransform(pa[inl].reshape(-1, 1, 2), H).reshape(-1, 2)
-            parallax = float(np.median(np.linalg.norm(proj - pb[inl], axis=1)))
+            parallax = float(np.percentile(np.linalg.norm(proj - pb[inl], axis=1), q))
             if parallax < min_parallax_px:
                 continue
             # More parallax is better, but not at the cost of the tracks they share.

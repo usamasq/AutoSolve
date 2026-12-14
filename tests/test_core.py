@@ -51,6 +51,13 @@ kf = K.choose(TrackSet(dolly, vis, 960, 540))
 print("keyframes for a dolly:", kf)
 assert kf is not None and kf[1] - kf[0] >= 10, kf
 assert K.choose(TrackSet(pan, vis, 960, 540)) is None, "a pan has no parallax"
+# An aerial: most points on distant flat ground, the parallax in the rest (rooftops).
+# The median point has almost none; the upper quartile has it.
+X = np.r_[np.c_[rng.uniform(-60, 60, 84), rng.uniform(-30, 30, 84), np.full(84, 150.0)], X[:36]]
+aerial = np.stack([project(np.eye(3), np.array([0.01 * i, 0, 0])) for i in range(frames)], 1)
+kf = K.choose(TrackSet(aerial, vis, 960, 540))
+print("keyframes for an aerial:", kf)
+assert kf is not None and kf[1] - kf[0] >= 10, kf
 # best_tracks keeps every frame covered: 200 long tracks on frames 0-59, then a blurry
 # stretch (60-99) where every track lives 10 frames. Picking the longest 160 alone
 # would leave frames 60-99 with none, and the solve would lose them.

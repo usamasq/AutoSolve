@@ -101,19 +101,26 @@ stay put. No ground truth, so this is judged by eye.
 | 7347885 interior, tiled floor | 399 | 0.25 px, focal ambiguous | 0.19 px, 26 mm measured, sticks |
 | 38834555 walk down a paved path | 183 | 0.12 px, ambiguous; floor on the hedge | 0.09 px, 29 mm measured, floor on the path |
 | 27684883 park road, wide lens | 342 | 0.84 px, ambiguous | the same (honestly ambiguous: a flat curve) |
-| 31303944 drone over houses | 379 | 0.36-0.75 px, ambiguous, 118-229 s; floor in the clouds | 0.33 px, 31 mm measured, 83 s; floor level on the town |
+| 31303944 drone over houses | 379 | 0.36-0.75 px, ambiguous, 118-229 s; floor in the clouds | 0.21 px, 33 mm measured, 40 s; floor level on the town, grid in view |
 | 37396050 handheld, camera in hand in front | 152 | 0.15 px, ambiguous | 0.14 px, 27 mm measured; floor unclear |
 | 40273770 park stroll, portrait | 216 | refused: 5.7 px | 0.13 px, 96 mm measured, sticks |
 | 4101528 shaky street, 4 s | 100 | refused: 65% of frames | all 100 frames, 2.0 px (warned); people fill the frame |
-| 5921059 dash cam with traffic | 338 | refused: 20 px | refused: unstable, 0.5-25 px from run to run (traffic moving with the camera) |
+| 5921059 dash cam, hyperlapse | 338 | refused: 20 px | refused or rated Bad (2.7-14 px): a stabilised hyperlapse, each frame warped, the camera moving inside the car; no fixed lens fits it |
 
 Found and fixed: the floor (tree tops, clouds, a building front) and the focal
-length (never measured: the search stopped short), and frames lost where every track
-is short (the selector kept only the longest). Still open: Blender's solver isn't
-repeatable on unstable shots (it runs multithreaded: the same tracks gave 0.46 px over
-250 frames and 0.74 px over 132 on the dash cam); solves take 25-83 s on
-these clips against 7 s on the synthetic shots, the dash cam and the shaky street lose
-frames, and the drone's floor sits on the far town.
+length (never measured: the search stopped short), frames lost where every track is
+short (the selector kept only the longest), the drone's slow solve (the keyframe pick
+looked at the median point's parallax, which on an aerial is the flat distant ground)
+and its floor origin at the horizon.
+
+Repeatability: three runs each of four clips gave the same error to 0.001 px and focal
+lengths within 2%. Only the dash cam varied (libmv runs Ceres on every core, so the
+order of sums changes; it can't be pinned from Python). That clip isn't a fixed-lens
+camera at all, and every run was refused or rated Bad.
+
+Known limit: drone_forward (synthetic) measures 21.6 mm against 20. Both refines agree
+on it; the gap is lens distortion the solve doesn't fit (k1 -0.02), and the camera
+path itself is accurate (0.1 degrees, 1.4%).
 
 ## History
 

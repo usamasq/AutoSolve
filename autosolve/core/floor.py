@@ -6,7 +6,7 @@ however the camera was held (22-27 degrees on the benchmark shots). This finds t
 largest plane among the solved points that lies roughly level under the cameras:
 the camera's average 'up' tells floor from walls and ceilings. Only points below the
 cameras (2 degrees or more) take part, and nearer points weigh more (their depth is better measured). It then sets that
-plane as the floor (Set Floor) and its centre as the origin (Set Origin).
+plane as the floor (Set Floor) and the middle of its nearer half as the origin (Set Origin).
 """
 import numpy as np
 import bpy
@@ -22,7 +22,8 @@ def _camera_obj(clip):
 
 
 def find_floor(clip, iterations=600, seed=0):
-    """Returns (track names on the floor, 3 names spanning it) or None."""
+    """Returns (track names on the floor, 3 names spanning it, the nearer half of the
+    floor names) or None."""
     obj = _camera_obj(clip)
     rec = obj.reconstruction
     if not rec.is_valid:
@@ -107,7 +108,10 @@ def find_floor(clip, iterations=600, seed=0):
         t = tuple(rng.choice(len(P), 3, replace=False))
         if area(t) >= min_area and misfit(t) < misfit(pick):
             pick = t
-    return names, [names[t] for t in pick]
+    # The origin goes at the nearer half of the floor: the mean of every floor point sits
+    # where most of them are, which on a drone shot is the far town at the horizon.
+    near = [names[i] for i in np.flatnonzero(dist[best] <= np.median(dist[best]))]
+    return names, [names[t] for t in pick], near
 
 
 def _select(clip, names):
@@ -125,11 +129,11 @@ def auto_floor(clip):
     found = find_floor(clip)
     if not found:
         return 0
-    floor, three = found
+    floor, three, near = found
     clip.tracking.active_object_index = list(clip.tracking.objects).index(_camera_obj(clip))
     _select(clip, three)
     bpy.ops.clip.set_plane(plane='FLOOR')
-    _select(clip, floor)
-    bpy.ops.clip.set_origin()
+    _select(clip, near)
+    bpy.ops.clip.set_origin(use_median=True)
     _select(clip, [])
     return len(floor)

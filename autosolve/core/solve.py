@@ -304,8 +304,9 @@ def solve_steps(clip, target_error=0.5, prune_factor=3.0, min_tracks=24, max_pru
             if r2["valid"] and (not r["valid"] or r2["error"] < r["error"]):
                 r = r2
         if focal == "measured" and best_probe and (not r["valid"] or r["error"] > ref_err * 1.25):
-            # Still far off: repeat the probe's solve from its exact start (the solver is
-            # deterministic), which found the reference minimum. The aerial Pexels clip
+            # Still far off: repeat the probe's solve from its exact start, which found the
+            # reference minimum (on a well-posed shot it finds it again: three runs of
+            # four real clips matched to 0.001 px). The aerial Pexels clip
             # went from 0.37 px to 1.33 px without this.
             before = _camera_state(clip)
             _set_camera_state(clip, (best_probe[2], *lens0))
@@ -393,7 +394,8 @@ def solve_steps(clip, target_error=0.5, prune_factor=3.0, min_tracks=24, max_pru
         report["reason"] = "degenerate"
         report["message"] = (f"Only {report['tracks_used']} tracks and {coverage:.0%} of frames solved; "
                              "the result can't be trusted.")
-    elif res["valid"] and res["error"] > max_error:
+    elif res["valid"] and res["error"] > max_error * max(1.0, clip.size[1] / 1080):
+        # max_error is at 1080p, the scale the quality rating uses: 6 px on 4K is 3 px on HD.
         report["valid"] = False
         report["reason"] = "high_error"
         report["message"] = (f"The best solve misses its tracks by {res['error']:.1f} px on average; "

@@ -66,7 +66,16 @@ later.
   focal length came out 17% off is now flagged instead.
 - Slow solves: the solve that measures the focal length is kept instead of being
   repeated, and a re-solve that lands in a far worse minimum is replaced by repeating
-  the measuring solve. A 379-frame drone clip: 229 s to 83 s.
+  the measuring solve. A 379-frame drone clip: 229 s to 83 s, and now 40 s (at
+  0.21 px, from 0.33): AutoSolve's own keyframe pick had refused the shot, whose
+  parallax is in the rooftops while most points lie on distant flat ground, so
+  Blender's slow selection ran. It now looks at the upper quartile when the median
+  point shows no parallax.
+- On a drone shot the floor's origin landed at the horizon, so the grid showed as a
+  thin line: it was the middle of every floor point, most of them far away. It is now
+  the middle of the nearer half.
+- The 3 px limit for a usable solve now scales with resolution, as the quality rating
+  and warnings already did (6 px on 4K).
 - Create 3D Scene put the floor on tree tops, clouds, a hedge or a building front on
   real footage (3 of 5 test clips from Pexels). The floor is now found only among
   points below the camera, weighs near points more, and must sit level sideways. On
