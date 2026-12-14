@@ -18,7 +18,6 @@ or not the camera sees it, and lights it with a point light. This:
 """
 import math
 import numpy as np
-import bpy
 from mathutils import Vector, Matrix
 
 EYE_HEIGHT = 1.6   # metres from the floor to the camera, the scene's assumed scale

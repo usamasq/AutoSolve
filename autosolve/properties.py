@@ -20,7 +20,7 @@ class AutoSolveSettings(PropertyGroup):
 
     track_smooth_factor: FloatProperty(
         name="Smoothing",
-        description="How strongly Apply Smoothing evens out the tracks (0 = none, 1 = heavy)",
+        description="How strongly Reduce Jitter evens out the tracks (0 = none, 1 = heavy)",
         default=0.5,
         min=0.0,
         max=1.0,

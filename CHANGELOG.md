@@ -88,7 +88,7 @@ later.
   undid a round: it wrote to markers through references a solve had made stale.
 
 ### Changed
-- Apply Smoothing re-solves with the same safeguards as Auto-Track & Solve and keeps
+- Reduce Jitter (track smoothing) re-solves with the same safeguards as Auto-Track & Solve and keeps
   the lens.
 - The solver tries the focal length from several starting points, and keeps the
   best when Blender's solver lands in a poor result. Pruning outlier tracks is undone

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Usama Bin Shahid
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""The steps after Auto-Track & Solve: create the 3D scene, smooth the tracks."""
+"""The steps after Auto-Track & Solve: Create 3D Scene, Reduce Jitter."""
 
 import bpy
 from bpy.types import Operator
@@ -65,7 +65,7 @@ class AUTOSOLVE_OT_setup_scene(Operator):
 
 class AUTOSOLVE_OT_smooth_tracks(Operator):
     bl_idname = "autosolve.smooth_tracks"
-    bl_label = "Apply Smoothing"
+    bl_label = "Reduce Jitter"
     bl_description = ("Even out jitter in the tracks and solve again. Keeps the lens and the floor. "
                       "Ctrl+Z undoes it")
     bl_options = {'REGISTER', 'UNDO'}

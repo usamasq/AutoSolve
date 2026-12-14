@@ -343,7 +343,7 @@ def _draw_cursor_label(op, fit):
 
 class AUTOSOLVE_OT_place(Operator):
     bl_idname = "autosolve.place"
-    bl_label = "Place on Footage"
+    bl_label = "Place in the Shot"
     bl_description = ("Then click in the shot: AutoSolve finds the surface there from the tracked "
                       "points. Shift+click to keep going, ESC to stop")
 
@@ -443,13 +443,38 @@ class AUTOSOLVE_OT_place(Operator):
         return {"PASS_THROUGH"}  # pan, zoom, frame changes, playback
 
     def _finish(self, context):
-        space, handle = self.handle
-        space.draw_handler_remove(handle, "WINDOW")
+        _remove_draw(self)
         context.workspace.status_text_set(None)
         _state.update(fit=None, op=None)
         self.view.area.tag_redraw()
         _redraw_panels(context)
         return {"FINISHED"}
+
+
+def _remove_draw(op):
+    handle, op.handle = getattr(op, "handle", None), None
+    if handle is not None:
+        space, h = handle
+        try:
+            space.draw_handler_remove(h, "WINDOW")
+        except (ValueError, RuntimeError):
+            pass  # already gone
+
+
+def _stop_running():
+    """End a running tool from outside it. Opening another file drops the tool's event
+    handler but not its drawing: without this the panel kept showing the tool as
+    running and its buttons did nothing until Blender restarted."""
+    op = _state.get("op")
+    if op is not None:
+        _remove_draw(op)
+        op.done = True
+    _state.update(fit=None, op=None)
+
+
+@bpy.app.handlers.persistent
+def _on_load(*_args):
+    _stop_running()
 
 
 def _status(context, kind):
@@ -541,9 +566,12 @@ classes = (AUTOSOLVE_OT_place, AUTOSOLVE_OT_place_done, AUTOSOLVE_OT_place_add, 
 def register():
     for c in classes:
         bpy.utils.register_class(c)
+    bpy.app.handlers.load_pre.append(_on_load)
 
 
 def unregister():
-    _state.update(fit=None, op=None)
+    if _on_load in bpy.app.handlers.load_pre:
+        bpy.app.handlers.load_pre.remove(_on_load)
+    _stop_running()
     for c in reversed(classes):
         bpy.utils.unregister_class(c)

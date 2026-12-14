@@ -10,7 +10,7 @@ tracking system. It replaces Blender's manual tracking workflow with a single
 """
 
 bl_info = {
-    "name": "Auto-Track & Solve",
+    "name": "AutoSolve",
     "author": "Usama Bin Shahid",
     "version": (0, 3, 0),
     "blender": (5, 2, 0),

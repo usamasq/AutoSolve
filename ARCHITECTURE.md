@@ -88,7 +88,7 @@ Three rules guide changes:
 
 ## After the solve
 
-- **`operators.py`**: Create 3D Scene and Apply Smoothing.
+- **`operators.py`**: Create 3D Scene and Reduce Jitter.
   - Create 3D Scene: `core/floor.py` finds the ground plane among the solved points
     (RANSAC over points at least 2 degrees below the cameras, nearer points weighted
     more, inliers within 2% of their distance, normal within 35 degrees of the
@@ -99,21 +99,25 @@ Three rules guide changes:
     the floor, a sun, Cycles and a transparent film (without it the render hides the
     footage; EEVEE can't render the shadow catcher).
     `scene.bundle_to_world` maps solve coordinates to world space.
-  - Place on Footage (`ui_place.py`): a modal operator over the footage in the Clip
+  - Set Floor, Set Wall and adding things (`ui_place.py`): the user picks what to
+    place in the panel, then a modal operator runs over the footage in the Clip
     Editor, or in a 3D Viewport through the camera. In the Clip Editor, points go
     through `core/lens.py` (the solved camera with Blender's polynomial or division
     lens distortion, so they land on the distorted footage) and then the editor's
     `view2d`, which maps 0-1 footage coordinates to the screen; a click goes back the
     same way to a 3D ray. A `gpu` draw handler shows the solved points coloured by
-    error, the surface under the cursor and outlines of what was placed; a click opens
-    a menu that adds a plane, cube, text, empty or shadow catcher there, or sets it as
-    the floor or a wall (moving what was placed along with the camera). The clip is
-    held by name: undo replaces Blender's data.
+    error, the surface under the cursor, a label saying what a click will do and
+    outlines of what was placed. One click adds the plane, cube, text, empty or shadow
+    catcher there, or sets the floor or a wall (moving what was placed along with the
+    camera), and ends the tool; Shift+click keeps it. No menu: one opened on the press
+    picked whatever was under the cursor on release. The clip is held by name (undo
+    replaces Blender's data), and opening a file ends a running tool (a load_pre
+    handler), since Blender drops its event handler but not its drawing.
     `core/surface.py` (numpy only, tested headless by `tests/test_place.py`) fits the
     plane: RANSAC anchored on the point nearest the cursor, nearer points weighted
     more, an inlier band relative to depth, and points along a line rejected so an
     edge isn't taken for a surface.
-  - Apply Smoothing
+  - Reduce Jitter
   (`core/smoothing.py` smooths each track over its consecutive frames, then
   `solve.resolve_current` re-solves keeping the lens).
 

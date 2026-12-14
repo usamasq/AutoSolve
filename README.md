@@ -144,7 +144,7 @@ cd AutoSolve
 ```
 autosolve/
 ├── __init__.py          # Package registration
-├── operators.py         # Create 3D Scene, Apply Smoothing
+├── operators.py         # Create 3D Scene, Reduce Jitter
 ├── properties.py        # Scene properties and settings
 ├── ui.py                # Sidebar panel in the Movie Clip Editor
 ├── ui_place.py          # Set Floor and adding things: click in the shot
@@ -160,7 +160,7 @@ autosolve/
 │   ├── scene.py             # Makes the scene render-ready (scale, cube, light, Cycles)
 │   ├── surface.py           # Fits the surface under the cursor for the scene tools
 │   ├── lens.py              # The solved camera with lens distortion, for drawing over the shot
-│   ├── smoothing.py         # Track smoothing for Apply Smoothing
+│   ├── smoothing.py         # Track smoothing for Reduce Jitter
 │   └── ui_preview.py        # Auto-Track & Solve and Solve These Tracks
 
 tests/                   # Run headless with the bpy module: python tests/<name>.py -- shot.mp4

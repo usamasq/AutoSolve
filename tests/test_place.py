@@ -210,5 +210,17 @@ base = np.array(cube.matrix_world @ Vector((0, 0, -1)))  # the middle of its bot
 d = float(np.linalg.norm(view.project(bpy.context, clip, base)[0] - (mx, my)))
 print(f"clicked cube: it rests on the surface {d:.2f} px from the click")
 assert d < 1.5, d
+
+# Opening another file while placing ends the tool: its drawing goes and the panel no
+# longer shows it as running (it used to stay stuck until Blender restarted).
+removed.clear()
+op.handle = (NS(draw_handler_remove=lambda h, r: removed.append(h)), "handle")
+op.done = False
+P._state.update(op=op)
+assert P.active_kind() == "CUBE"
+bpy.ops.wm.read_homefile(use_empty=True)
+assert removed and P.active_kind() is None and op.done, (removed, P.active_kind())
+print("opening a file ends a running tool")
 addon.unregister()
+assert P._on_load not in bpy.app.handlers.load_pre
 print("PLACE TESTS PASSED")

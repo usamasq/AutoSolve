@@ -7,7 +7,7 @@ responsive. Writing tracks and solving happen on the main thread.
 import threading
 import time
 import bpy
-from bpy.types import Operator, Panel
+from bpy.types import Operator
 
 _job = {}
 
@@ -153,7 +153,10 @@ def _cancel_solving(op):
 
 
 def _solved(op, context, rep):
-    clip = bpy.data.movieclips[op.clip_name]
+    clip = bpy.data.movieclips.get(op.clip_name)
+    if clip is None:  # removed (or renamed) while solving
+        op.report({"WARNING"}, "The clip went away during the solve; nothing to report")
+        return {"CANCELLED"}
     snap, n = op.snap, op.n_written
     if rep["valid"]:
         snap.finish()

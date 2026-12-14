@@ -5,7 +5,7 @@
 - The scene is render-ready: the camera at eye height, the example cube on tracked
   floor and in view, floor points that stay on their tracks when projected, and a
   Cycles render with the footage behind it and the cube's shadow on it.
-- Apply Smoothing re-solves without losing the solve or changing the lens.
+- Reduce Jitter re-solves without losing the solve or changing the lens.
 Needs <shot>_gt.json next to the movie (tools/gen_shots.py writes it).
 """
 import os, sys, json, math, importlib, types

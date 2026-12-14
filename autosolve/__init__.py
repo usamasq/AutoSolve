@@ -6,22 +6,26 @@ AutoSolve main package.
 
 Modules:
 - properties: the panel's settings and the last solve's summary
-- operators: Create 3D Scene and Apply Smoothing
+- operators: Create 3D Scene and Reduce Jitter
 - ui: the Clip Editor sidebar panel
 - ui_place: Set Floor and adding things: pick one, click a surface in the shot
 - core: tracking, solving and floor detection (core.ui_preview holds the main button)
 """
 
 try:
-    import bpy
+    import bpy  # noqa: F401  (absent when the package is imported outside Blender)
+    HAS_BPY = True
+except ImportError:
+    HAS_BPY = False
+
+if HAS_BPY:
+    # Not inside the try: a broken import must show as an error, not as an add-on that
+    # silently registers nothing.
     from . import properties
     from . import operators
     from . import ui
     from .core import ui_preview
     from . import ui_place
-    HAS_BPY = True
-except ImportError:
-    HAS_BPY = False
 
 if HAS_BPY:
     # All classes that need registration
