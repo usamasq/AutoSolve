@@ -84,10 +84,11 @@ Editor's sidebar (press N) and open your footage.
 3. **Create 3D Scene** sets up the camera and footage background and finds the floor
    itself, so the scene comes out level. To choose the floor yourself, select 3 tracks
    on the ground first.
-4. **Place on Footage**: hover over the shot in a 3D Viewport (the Layout workspace
-   has one) and the surface under the cursor is shown. Click to add a plane, cube,
-   text, empty or shadow catcher on it, or to set it as the floor or a wall. ESC or
-   right-click when done. Press F12 to render.
+4. **Place on Footage**: hover over the shot right there in the Clip Editor and the
+   surface under the cursor is shown. Click to add a plane, cube, text, empty or
+   shadow catcher on it, or to set it as the floor or a wall. What you add is outlined
+   over the footage. ESC or right-click when done, F12 to render. It works the same
+   in a 3D Viewport looking through the camera.
 5. Optional: **Apply Smoothing** to reduce jitter. It keeps the lens and the floor.
 
 You don't need to know your lens; AutoSolve finds it. If you do know it, set it under
@@ -140,7 +141,7 @@ autosolve/
 ├── operators.py         # Create 3D Scene, Apply Smoothing
 ├── properties.py        # Scene properties and settings
 ├── ui.py                # Sidebar panel in the Movie Clip Editor
-├── ui_place.py          # Place on Footage, in the 3D Viewport
+├── ui_place.py          # Place on Footage, over the shot
 ├── core/                # The 0.3 pipeline behind "Auto-Track & Solve"
 │   ├── frames.py            # Reads clip frames (OpenCV, Blender's imbuf for EXR/DPX)
 │   ├── backends/lk.py       # The tracker (OpenCV Lucas-Kanade)
@@ -152,6 +153,7 @@ autosolve/
 │   ├── floor.py             # Finds the ground plane for Create 3D Scene
 │   ├── scene.py             # Makes the scene render-ready (scale, cube, light, Cycles)
 │   ├── surface.py           # Fits the surface under the cursor for Place on Footage
+│   ├── lens.py              # The solved camera with lens distortion, for drawing over the shot
 │   ├── smoothing.py         # Track smoothing for Apply Smoothing
 │   └── ui_preview.py        # Auto-Track & Solve and Solve These Tracks
 

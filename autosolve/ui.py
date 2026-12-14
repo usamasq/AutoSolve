@@ -366,8 +366,8 @@ class AUTOSOLVE_PT_phase2_scene(Panel):
             col.label(text="Scale assumes the camera at 1.6 m.", icon='BLANK1')
             col.label(text="To pick the floor yourself, select", icon='BLANK1')
             col.label(text="3 ground tracks and click again.", icon='BLANK1')
-            col.label(text="Place on Footage: hover a surface in", icon='BLANK1')
-            col.label(text="the 3D view and click to add things.", icon='BLANK1')
+            col.label(text="Place on Footage: hover the shot and", icon='BLANK1')
+            col.label(text="click a surface to add things on it.", icon='BLANK1')
             outer_box.operator("autosolve.setup_scene", text="Create 3D Scene Again", icon='FILE_REFRESH')
 
 

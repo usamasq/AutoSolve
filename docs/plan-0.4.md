@@ -174,10 +174,12 @@ Catcher, render.
     seen at a slant);
   - a placed plane lands under the cursor, lying on the surface.
 - Changes from the plan:
-  - The tool runs in the 3D Viewport looking through the camera, not in the Clip
-    Editor: new objects show up in place at once, and Blender's camera view already
-    shows the footage. The Clip Editor button starts it in the first 3D Viewport on
-    screen.
+  - It runs in the Clip Editor as planned, and also in a 3D Viewport through the
+    camera. Since the Clip Editor doesn't draw 3D objects, what was placed is outlined
+    over the footage. `core/lens.py` projects with the lens distortion: solved points
+    land 0.25-0.45 px from their markers on phone_handheld (k1 -0.058).
+  - Set as Floor and Set as Wall move what was placed along with the camera, so it
+    stays on the same spot of the footage (tested: 0.00 px).
   - Points are drawn by solve error but not sized by length.
   - Not built yet: box-selecting points, and running Create 3D Scene on first use
     (the button only appears once the scene is set up).
