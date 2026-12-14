@@ -8,7 +8,8 @@ Recorded 2026-12-13 on Blender 5.3.1 (bpy), CPU only, at commit ea56475, with
 The configs:
 - **native_plain**: Blender's tracker, one solve.
 - **native_auto**: Blender's tracker plus the Core solve routine.
-- **classic**: the 0.2 pipeline, now the classic fallback.
+- **classic**: the 0.2 pipeline. It was removed after this run; its numbers are kept
+  for comparison.
 - **core**: Auto-Track & Solve.
 
 **How a run is scored:**
@@ -26,7 +27,7 @@ The configs:
 Reproduce:
 
     python tools/gen_shots.py -- shots_v2
-    python tools/bench.py -- shots_v2 docs/benchmark/baseline.csv native_plain native_auto classic core
+    python tools/bench.py -- shots_v2 docs/benchmark/baseline.csv native_plain native_auto core
 
 Raw numbers per shot and config are in `baseline.csv`.
 

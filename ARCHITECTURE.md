@@ -2,8 +2,8 @@
 
 AutoSolve runs entirely inside Blender. It starts no other process, opens no
 sockets, needs no pip installs and has no system Python dependency. The only native
-libraries are the bundled OpenCV (Apache-2.0) and ONNX Runtime (MIT) wheels, which
-Blender installs with the extension. The camera solve is Blender's own (libmv).
+library is the bundled OpenCV (Apache-2.0) wheel, which Blender installs with the
+extension. The camera solve is Blender's own (libmv).
 
 Three rules guide changes:
 
@@ -30,9 +30,8 @@ Three rules guide changes:
   Cineon and TGA. Float data is treated as linear and converted for display.
 - **`core/backends/lk.py`**: pyramidal Lucas-Kanade on a grid of cells, replenished
   as tracks die, with a forward-backward check every frame. It runs on a worker thread
-  that touches no Blender data. `native.py` (Blender's tracker) and `tap_onnx.py`
-  (TAP-family models through ONNX Runtime, optional, no models bundled) produce the
-  same `TrackSet`.
+  that touches no Blender data. Another tracker only has to return the same `TrackSet`
+  (`tools/native_tracker.py`, Blender's own tracker, does so for the benchmark).
 - **`core/filters.py`**: an epipolar (RANSAC fundamental matrix) cut that ends tracks
   where they stop agreeing with a rigid scene. It removes points on moving objects,
   reflections and slips. A selector then keeps the best tracks spread over the frame.
@@ -61,13 +60,15 @@ Three rules guide changes:
   checks that the decoded frame count matches Blender's (which catches variable frame
   rate footage). It writes, solves and reports on the main thread.
 
-## The classic pipeline (fallback)
+  `AUTOSOLVE_OT_solve_tracks` ("Solve These Tracks") runs `auto_solve` on the tracks
+  already on the clip, with no pruning, so the user's tracks are never deleted.
 
-`operators.py` (`autosolve.run_solve`) and `tracker/` hold the 0.1/0.2 pipeline built
-on Blender's own tracker: detection by region, bidirectional tracking, healing,
-averaging, failure diagnosis and presets. Two small optional ONNX models live in
-`tracker/models/`, with numpy fallbacks. It stays available under
-"Classic pipeline (fallback)".
+## After the solve
+
+- **`operators.py`**: Create 3D Scene (`core/floor.py` finds the ground plane among
+  the solved points, unless the user selected 3 tracks) and Apply Smoothing
+  (`core/smoothing.py` smooths each track over its consecutive frames, then
+  `solve.resolve_current` re-solves keeping the lens).
 
 ## Testing
 

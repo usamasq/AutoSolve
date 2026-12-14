@@ -17,11 +17,7 @@ license = ["SPDX:GPL-3.0-or-later"]
 copyright = ["2025 Usama Bin Shahid"]
 
 # Bundled Python wheels — installed automatically by Blender at addon install time.
-# onnxruntime 1.26.0 for Python 3.13 (Blender 5.x) — three major platforms.
 wheels = [
-  "./wheels/onnxruntime-1.26.0-cp313-cp313-win_amd64.whl",
-  "./wheels/onnxruntime-1.26.0-cp313-cp313-macosx_14_0_arm64.whl",
-  "./wheels/onnxruntime-1.26.0-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
   # OpenCV (Apache-2.0): frame reading and dense tracking for autosolve/core.
   # 5.0.0.93 because 5.1's Apple Silicon wheel needs macOS 15 and Blender 5.3 supports 13.
   "./wheels/opencv_python_headless-5.0.0.93-cp37-abi3-win_amd64.whl",

@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Backend-independent track filters. Every tracker's output passes through these
-before it reaches Blender, so AI and classical trackers get the same cleanup."""
+"""Track filters. The tracker's output passes through these before it reaches Blender."""
 import numpy as np
 from .tracks import TrackSet
 

@@ -74,14 +74,14 @@ assert "[focal_length]" not in items[:items.index("<autosolve.core_track_solve>"
 # A solve whose focal length couldn't be measured: the lens is asked for right there.
 settings.has_solve = True
 settings.solve_warning = "This camera move can't reveal the lens, so 35 mm was assumed."
-settings.report_pipeline, settings.report_focal_status = "CORE", "ambiguous"
-settings.report_bundles, settings.report_after_cleanup, settings.report_error = 140, 160, 0.4
+settings.report_focal_status = "ambiguous"
+settings.report_tracks_used, settings.report_tracks_written, settings.report_error = 140, 160, 0.4
 settings.report_focal_mm = 35.0
 items = draw_all(clip, "ambiguous focal")
 i = items.index(next(t for t in items if t.startswith("This camera move")))
 assert "[focal_length]" in items[i:i + 6], items[i:i + 6]
 
-# A real solve: Step 2 shows the Core summary, not the classic report's zeros.
+# A real solve: Step 2 shows the solve summary.
 tracks = importlib.import_module(addon.__name__ + ".autosolve.core.tracks")
 solve = importlib.import_module(addon.__name__ + ".autosolve.core.solve")
 frames = importlib.import_module(addon.__name__ + ".autosolve.core.frames")
@@ -89,13 +89,17 @@ snapshot = importlib.import_module(addon.__name__ + ".autosolve.core.snapshot")
 state = {}
 U._track_worker(frames.reader_for_clip(clip), state)
 tracks.write_to_clip(state["result"], clip, prefix="AS", tracking_object=snapshot.camera_object(clip)[1])
+settings.has_solve = False
+items = draw_all(clip, "tracks, no solve")
+assert "<autosolve.solve_tracks>" in items and "<clip.solve_camera>" not in items, items
 rep = solve.auto_solve(clip, log=lambda *a: None)
 assert rep["valid"], rep
+settings.has_solve = True
 settings.solve_warning, settings.report_focal_status = "", rep["focal"]
 items = draw_all(clip, "after solve")
 print("   " + " | ".join(items))
 assert "Solve Summary" in items and "<autosolve.setup_scene>" in items, items
-assert not any("markers" in t for t in items), "the classic report must not show for a Core solve"
+assert not any("markers" in t for t in items), "no leftover classic report"
 
 # Scene matches the clip.
 sc = bpy.context.scene

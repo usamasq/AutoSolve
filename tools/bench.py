@@ -8,7 +8,6 @@ Configs:
   native_auto   the same tracks + the Core solve routine (prune, lens refinement, tripod)
   core          exactly what the Auto-Track & Solve button runs (reader_for_clip,
                 the tracking thread's code, write_to_clip, auto_solve)
-  classic       the pre-0.3 pipeline (AUTOSOLVE_OT_run_solve), driven with timer events
 
 Every run starts like a user would: sensor width known (36 mm), focal length a 35 mm
 guess, no distortion. Shots come from tools/gen_shots.py (<name>.mp4 + <name>_gt.json).
@@ -21,13 +20,14 @@ within 5%, or when AutoSolve told the user it could not measure it. The summary 
 printed as a markdown table; its last row counts solves that were wrong but reported
 as fine, the failure that hurts users most.
 """
-import sys, os, json, time, csv, math, types, statistics
+import sys, os, json, time, csv, math, statistics
 import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
 from autosolve.core import tracks as T, solve as S
 from autosolve.core.frames import reader_for_clip
-from autosolve.core.backends import native as NAT
+import native_tracker as NAT
 from autosolve.core.snapshot import camera_object
 
 FOCAL_GUESS = 35.0
@@ -107,52 +107,13 @@ def run_core(clip):
     return S.auto_solve(clip, log=lambda *a: None)
 
 
-def run_classic(clip):
-    """Drive AUTOSOLVE_OT_run_solve's modal loop with fake timer events (no event loop headless)."""
-    import AutoSolveAddon as addon  # registered below under this name
-    from AutoSolveAddon.autosolve import operators as OPS
-    win = bpy.context.window_manager.windows[0]
-    area = win.screen.areas[0]; area.type = "CLIP_EDITOR"; area.spaces.active.clip = clip
-    msgs = []
-    fake = types.SimpleNamespace(_timer=None, report=lambda lvl, m: msgs.append(m))
-    for name in ("_finish", "_cancel", "_cleanup"):
-        setattr(fake, name, (lambda f: lambda *a, **k: f(fake, *a, **k))(getattr(OPS.AUTOSOLVE_OT_run_solve, name)))
-    wm = types.SimpleNamespace(event_timer_add=lambda *a, **k: None, event_timer_remove=lambda *a: None,
-                               modal_handler_add=lambda *a: None)
-    ctx = types.SimpleNamespace(edit_movieclip=clip, scene=bpy.context.scene, window_manager=wm,
-                                window=win, area=None)
-    res = OPS.AUTOSOLVE_OT_run_solve.execute(fake, ctx)
-    timer = types.SimpleNamespace(type="TIMER")
-    steps = 0
-    while res == {"RUNNING_MODAL"} and steps < 200000:
-        res = OPS.AUTOSOLVE_OT_run_solve.modal(fake, ctx, timer)
-        steps += 1
-    rec = camera_object(clip)[1].reconstruction
-    return {"valid": bool(rec.is_valid), "error": float(rec.average_error) if rec.is_valid else None,
-            "tracks_used": sum(1 for t in camera_object(clip)[1].tracks if t.has_bundle),
-            "reason": "; ".join(msgs)[:200]}
-
-
-def register_addon():
-    """Import the repo as an add-on package so the classic operator can run (once)."""
-    if "AutoSolveAddon" in sys.modules:
-        return
-    import importlib.util
-    root = os.path.join(os.path.dirname(__file__), "..")
-    spec = importlib.util.spec_from_file_location("AutoSolveAddon", os.path.join(root, "__init__.py"),
-                                                  submodule_search_locations=[root])
-    mod = importlib.util.module_from_spec(spec); sys.modules["AutoSolveAddon"] = mod
-    spec.loader.exec_module(mod)
-    mod.register()
-
-
 def main():
     args = sys.argv[sys.argv.index("--") + 1:]
     only = None
     if "--shots" in args:
         i = args.index("--shots"); only = set(args[i + 1].split(",")); del args[i:i + 2]
     shots_dir, out_csv = args[0], args[1]
-    configs = args[2:] or ["native_plain", "native_auto", "classic", "core"]
+    configs = args[2:] or ["native_plain", "native_auto", "core"]
     rows = []
     for gt_file in sorted(f for f in os.listdir(shots_dir) if f.endswith("_gt.json")):
         shot = gt_file[:-8]
@@ -162,16 +123,12 @@ def main():
         mp4 = os.path.abspath(os.path.join(shots_dir, shot + ".mp4"))
         for cfg in configs:
             clip = fresh_clip(mp4)
-            if cfg == "classic":
-                register_addon()
             t0 = time.time()
             try:
                 if cfg.startswith("native_"):
                     rep = run_native(clip, cfg.split("_")[1])
                 elif cfg == "core":
                     rep = run_core(clip)
-                elif cfg == "classic":
-                    rep = run_classic(clip)
                 else:
                     raise ValueError(cfg)
             except Exception as e:  # a crash is a result too

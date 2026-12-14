@@ -5,10 +5,10 @@
 AutoSolve main package.
 
 Modules:
-- properties: Scene properties and settings
-- operators: Main tracking operator and learning tools
-- ui: N-Panel interface
-- tracker: Smart tracking with adaptive learning
+- properties: the panel's settings and the last solve's summary
+- operators: Create 3D Scene and Apply Smoothing
+- ui: the Clip Editor sidebar panel
+- core: tracking, solving and floor detection (core.ui_preview holds the main button)
 """
 
 try:

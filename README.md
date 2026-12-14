@@ -56,8 +56,7 @@ check it. If you know your lens, enter it and open **Lens (optional)** and tick 
 - **Blender 5.2** or later
 - Windows (x64), macOS (Apple Silicon) or Linux (x64)
 
-The packages include their own OpenCV and ONNX Runtime; there is nothing else to
-install.
+The packages include their own OpenCV; there is nothing else to install.
 
 ---
 
@@ -90,9 +89,9 @@ Editor's sidebar (press N) and open your footage.
 You don't need to know your lens; AutoSolve finds it. If you do know it, set it under
 **Lens (optional)** before tracking.
 
-The older step-by-step tracker is still available under **Classic Pipeline
-(fallback)**, with its Quality, Footage Type, Tripod and Robust options and Region
-Tools for excluding areas.
+Tracked by hand, or kept tracks from a run that failed? **Solve These Tracks** solves
+the tracks already on the clip with the same lens search and checks, and deletes none
+of them.
 
 ---
 
@@ -101,8 +100,8 @@ Tools for excluding areas.
 | Message                                   | What to do                                                                 |
 | ----------------------------------------- | -------------------------------------------------------------------------- |
 | **Focal length assumed: check it**        | Enter the real focal length and sensor width, tick *I know the lens*, solve again |
-| **High error (over ~1 px)**               | Usually moving objects or reflections. Mask them, or use Region Tools in the classic pipeline |
-| **No reliable solve**                     | Try a longer section with more camera movement, or the classic pipeline   |
+| **High error (over ~1 px)**               | Usually moving objects or reflections. Trim the clip to a section without them, or delete their tracks and press **Solve These Tracks** |
+| **No reliable solve**                     | Try a longer section with more camera movement                            |
 | **Frame count doesn't match**             | Variable frame rate footage: transcode to a constant frame rate first      |
 | **Codec not supported**                   | Convert to an image sequence (PNG, EXR, DPX) or H.264 MP4                  |
 
@@ -134,19 +133,19 @@ cd AutoSolve
 ```
 autosolve/
 ├── __init__.py          # Package registration
-├── operators.py         # Classic pipeline operators, scene setup
+├── operators.py         # Create 3D Scene, Apply Smoothing
 ├── properties.py        # Scene properties and settings
 ├── ui.py                # Sidebar panel in the Movie Clip Editor
 ├── core/                # The 0.3 pipeline behind "Auto-Track & Solve"
 │   ├── frames.py            # Reads clip frames (OpenCV, Blender's imbuf for EXR/DPX)
-│   ├── backends/            # Tracking backends (OpenCV LK; Blender's tracker; optional TAP ONNX)
+│   ├── backends/lk.py       # The tracker (OpenCV Lucas-Kanade)
 │   ├── filters.py           # Track cleanup
 │   ├── tracks.py            # Writes tracks to the clip
 │   ├── solve.py             # Focal search, solve, pruning, lens refinement, checks
 │   ├── snapshot.py          # Saves and restores the user's tracks and camera
 │   ├── floor.py             # Finds the ground plane for Create 3D Scene
-│   └── ui_preview.py        # The Auto-Track & Solve operator
-└── tracker/             # Classic tracking engine (fallback pipeline)
+│   ├── smoothing.py         # Track smoothing for Apply Smoothing
+│   └── ui_preview.py        # Auto-Track & Solve and Solve These Tracks
 
 tests/                   # Run headless with the bpy module: python tests/<name>.py -- shot.mp4
 tools/

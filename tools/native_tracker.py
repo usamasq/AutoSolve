@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Blender's own tracker as a backend: detect on frame 1, track forward."""
+"""Blender's own tracker, for the benchmark's comparison configs: detect on frame 1, track forward."""
 import bpy
-from ..blender_ctx import clip_editor, sync_frame
-from ..tracks import read_from_clip
+from autosolve.core.blender_ctx import clip_editor, sync_frame
+from autosolve.core.tracks import read_from_clip
 
 
 def track(clip, threshold=0.05, min_distance=60, margin=16, pattern=21, search=121,

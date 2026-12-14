@@ -1,55 +1,10 @@
 # SPDX-FileCopyrightText: 2025 Usama Bin Shahid
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""AutoSolve UI panels - Beginner-friendly phase-based workflow."""
+"""AutoSolve's panel in the Movie Clip Editor: Track, Create 3D Scene, Refine."""
 
 import bpy
 from bpy.types import Panel
-
-# Track which clip was last displayed (for detecting clip switches)
-_last_displayed_clip_fingerprint = ""
-
-
-def _get_clip_fingerprint(clip):
-    """Get fingerprint for clip identification."""
-    if not clip:
-        return ""
-    try:
-        import hashlib
-        data = f"{clip.size[0]}x{clip.size[1]}_{clip.fps}_{clip.frame_duration}"
-        return hashlib.sha256(data.encode()).hexdigest()[:12]
-    except Exception:
-        return ""
-
-
-def _sync_clip_state_if_changed(context):
-    """
-    Detect clip switch and sync state accordingly.
-    
-    Called on each panel draw to ensure UI reflects current clip's state.
-    """
-    global _last_displayed_clip_fingerprint
-    
-    clip = context.edit_movieclip
-    if not clip:
-        _last_displayed_clip_fingerprint = ""
-        return
-    
-    current_fingerprint = _get_clip_fingerprint(clip)
-    
-    if current_fingerprint != _last_displayed_clip_fingerprint:
-        # Clip changed! Sync state
-        if _last_displayed_clip_fingerprint:
-            # There was a previous clip - save its behavior data
-            try:
-                from .clip_state import get_clip_manager
-                manager = get_clip_manager()
-                manager.update_from_blender(clip, context.scene)
-            except Exception as e:
-                print(f"AutoSolve: Error syncing clip state: {e}")
-        
-        _last_displayed_clip_fingerprint = current_fingerprint
-
 
 # ═══════════════════════════════════════════════════════════════════════════
 # HELPER: Determine current workflow phase
@@ -176,9 +131,6 @@ class AUTOSOLVE_PT_main_panel(Panel):
             row.operator("clip.open", text="Open Clip", icon='FILEBROWSER')
             return
         
-        # Sync per-clip state when clip changes
-        _sync_clip_state_if_changed(context)
-        
         # Clip info - compact header with fingerprint indicator
         row = layout.row()
         row.label(text=clip.name, icon='SEQUENCE')
@@ -214,18 +166,6 @@ def _wrap(text, width):
         else:
             cur = f"{cur} {w}".strip()
     return lines + ([cur] if cur else [])
-
-def _draw_tracking_settings(layout, settings, context):
-    col = layout.column(align=True)
-    row = col.row(align=True)
-    row.prop(settings, "quality_preset", text="")
-    row.prop(settings, "footage_type", text="")
-    
-    row = col.row(align=True)
-    row.prop(settings, "tripod_mode", toggle=True, text="Tripod")
-    row.prop(settings, "robust_mode", toggle=True, text="Robust")
-    row.prop(settings, "batch_tracking", toggle=True, text="Batch")
-
 
 # ═══════════════════════════════════════════════════════════════════════════
 # PHASE 1: TRACKING
@@ -275,18 +215,12 @@ class AUTOSOLVE_PT_phase1_tracking(Panel):
                 col.prop(settings, "solve_progress", text="")
                 col.label(text="Press ESC to cancel", icon='CANCEL')
             elif has_tracks and not has_solve:
-                # User has manually added tracks - offer quick solve
-                outer_box.label(text="Tracks detected! Ready to solve.", icon='CHECKMARK')
-                outer_box.separator()
-                
+                # The clip has tracks but no solve: the user's own, or kept from a failed run.
                 row = outer_box.row()
                 row.scale_y = 2.0
-                op = row.operator("clip.solve_camera", text="Solve Camera", icon='PLAY')
-                
-                outer_box.separator()
-                outer_box.label(text="Or start fresh:", icon='INFO')
+                row.operator("autosolve.core_track_solve", text="Auto-Track & Solve", icon='PLAY')
                 row = outer_box.row()
-                row.operator("autosolve.core_track_solve", text="Auto-Track & Solve", icon='TRACKING')
+                row.operator("autosolve.solve_tracks", text="Solve These Tracks", icon='CAMERA_DATA')
             else:
                 # Fresh clip - full auto workflow
                 outer_box.label(text="One-click camera tracking", icon='LIGHT')
@@ -342,79 +276,6 @@ class AUTOSOLVE_PT_lens(Panel):
         col.prop(cam, "sensor_width", text="Sensor Width")
 
 
-class AUTOSOLVE_PT_classic(Panel):
-    """The 0.2 step-by-step tracker, kept as a fallback."""
-    
-    bl_label = "Classic Pipeline (fallback)"
-    bl_idname = "AUTOSOLVE_PT_classic"
-    bl_space_type = 'CLIP_EDITOR'
-    bl_region_type = 'TOOLS'
-    bl_category = "AutoSolve"
-    bl_parent_id = "AUTOSOLVE_PT_phase1_tracking"
-    bl_options = {'DEFAULT_CLOSED'}
-    
-    @classmethod
-    def poll(cls, context):
-        return context.edit_movieclip is not None and not context.scene.autosolve.is_solving
-    
-    def draw(self, context):
-        layout = self.layout
-        settings = context.scene.autosolve
-        col = layout.column(align=True)
-        col.scale_y = 0.8
-        col.label(text="The older tracker, for shots", icon='INFO')
-        col.label(text="Auto-Track & Solve can't handle.", icon='BLANK1')
-        _draw_tracking_settings(layout, settings, context)
-        layout.operator("autosolve.run_solve", text="Classic Track & Solve", icon='TRACKING')
-        box = layout.box()
-        box.label(text="Clean Bad Tracks", icon='TRACKING_BACKWARDS')
-        box.prop(settings, "select_error_threshold", text="Threshold", slider=True)
-        row = box.row(align=True)
-        row.operator("autosolve.select_high_error", text="Select", icon='RESTRICT_SELECT_OFF')
-        row.operator("autosolve.resolve", text="Clean & Re-Solve", icon='FILE_REFRESH')
-
-
-class AUTOSOLVE_PT_region_tools(Panel):
-    """Region exclusion tools for problematic areas."""
-    
-    bl_label = "Region Tools"
-    bl_idname = "AUTOSOLVE_PT_region_tools"
-    bl_space_type = 'CLIP_EDITOR'
-    bl_region_type = 'TOOLS'
-    bl_category = "AutoSolve"
-    bl_parent_id = "AUTOSOLVE_PT_classic"
-    bl_options = {'DEFAULT_CLOSED'}
-    
-    @classmethod
-    def poll(cls, context):
-        return context.edit_movieclip is not None
-    
-    def draw(self, context):
-        layout = self.layout
-        settings = context.scene.autosolve
-        
-        outer_box = layout.box()
-        
-        # Help text
-        col = outer_box.column(align=True)
-        col.scale_y = 0.8
-        col.label(text="Guide the classic tracker", icon='INFO')
-        
-        outer_box.separator()
-        
-        # Annotation mode toggle (the key setting)
-        outer_box.label(text="Annotation Mode:")
-        outer_box.prop(settings, "annotation_mode", text="")
-        
-        outer_box.separator()
-        
-        # Draw annotation button (pencil mode)
-        row = outer_box.row(align=True)
-        row.operator("gpencil.annotate", text="Draw", icon='GREASEPENCIL').mode = 'DRAW'
-        row.operator("gpencil.annotate", text="Eraser", icon='PANEL_CLOSE').mode = 'ERASER'
-        row.operator("autosolve.clear_annotations", text="Clear", icon='X')
-
-
 # ═══════════════════════════════════════════════════════════════════════════
 # PHASE 2: SCENE SETUP
 # ═══════════════════════════════════════════════════════════════════════════
@@ -452,15 +313,15 @@ class AUTOSOLVE_PT_phase2_scene(Panel):
         # Single outer box for the entire phase
         outer_box = layout.box()
         
-        # Solve Report Box
-        if settings.has_solve and settings.report_pipeline == "CORE":
+        # Solve summary
+        if settings.has_solve:
             report_box = outer_box.box()
             report_box.label(text="Solve Summary", icon='TEXT')
             row = report_box.row()
             col1 = row.column()
             col2 = row.column()
             col1.label(text="Tracks:")
-            col2.label(text=f"{settings.report_bundles} of {settings.report_after_cleanup} used")
+            col2.label(text=f"{settings.report_tracks_used} of {settings.report_tracks_written} used")
             col1.label(text="Error:")
             col2.label(text=f"{settings.report_error:.2f} px")
             col1.label(text="Focal length:")
@@ -473,55 +334,16 @@ class AUTOSOLVE_PT_phase2_scene(Panel):
             col1.label(text="Time:")
             col2.label(text=f"{settings.report_total_time:.0f} s")
             outer_box.separator()
-        elif settings.has_solve and settings.report_markers_detected:
-            report_box = outer_box.box()
-            report_box.label(text="Solve Summary Report", icon='TEXT')
-            
-            row = report_box.row()
-            col1 = row.column()
-            col1.label(text="Detection:")
-            col1.label(text="Tracking (Fwd):")
-            col1.label(text="Tracking (Bwd):")
-            col1.label(text="Cleanup:")
-            col1.label(text="Healing:")
-            col1.label(text="Solve:")
-            col1.label(text="Quality:")
-            col1.label(text="Time:")
-            
-            col2 = row.column()
-            col2.label(text=f"{settings.report_markers_detected} markers")
-            col2.label(text=f"{settings.report_survived_forward} tracks")
-            col2.label(text=f"{settings.report_survived_backward} tracks")
-            col2.label(text=f"{settings.report_after_cleanup} tracks")
-            col2.label(text=f"{settings.report_gaps_healed} gaps healed")
-            col2.label(text=f"{settings.report_bundles} bundles @ {settings.report_error:.2f}px")
-            
-            stars, rating_text = get_quality_rating(settings.report_error)
-            stars_str = "★" * stars + "☆" * (5 - stars)
-            col2.label(text=f"{stars_str} ({rating_text})")
-            col2.label(text=f"{settings.report_total_time:.1f}s")
-            
-            outer_box.separator()
-        
+        else:
+            # A solve made some other way (Blender's own Solve Camera): rate it from the clip.
+            stars, rating_text = get_quality_rating(recon.average_error, clip.size[1])
+            outer_box.label(text=f"Solve error {recon.average_error:.2f} px  {'★' * stars}{'☆' * (5 - stars)}",
+                            icon='TEXT')
+
         if phase == 'SCENE_SETUP':
             # ══════════════════════════════════════════════
             # ACTIVE PHASE
             # ══════════════════════════════════════════════
-            
-            # Quality indicator (the Core summary already rates the solve)
-            error = recon.average_error
-            if settings.report_pipeline == "CORE":
-                pass
-            elif error < 0.5:
-                outer_box.label(text="Excellent quality!", icon='CHECKMARK')
-            elif error < 1.0:
-                outer_box.label(text="Good quality", icon='INFO')
-            else:
-                row = outer_box.row()
-                row.alert = True
-                row.label(text="High error – consider re-tracking", icon='ERROR')
-            
-            outer_box.separator()
             
             # Action button
             row = outer_box.row()
@@ -591,8 +413,6 @@ classes = (
     AUTOSOLVE_PT_main_panel,
     AUTOSOLVE_PT_phase1_tracking,
     AUTOSOLVE_PT_lens,
-    AUTOSOLVE_PT_classic,
-    AUTOSOLVE_PT_region_tools,
     AUTOSOLVE_PT_phase2_scene,
     AUTOSOLVE_PT_phase3_refine,
 )

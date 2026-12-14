@@ -26,21 +26,19 @@ later.
   degrees on most.
 - **Scene follows the clip.** Frame range, frame rate (23.976/29.97 exact) and
   resolution are set from the footage when you track.
-- **Simpler panel.** The lens is optional and out of the way; it's asked for only
-  when a shot can't reveal it. The classic pipeline, its presets, Region Tools and
-  cleanup tools sit in one collapsed fallback section. Step 2 shows the solve: tracks,
-  error, focal length and how it was found.
+- **Simpler panel.** Four buttons: Auto-Track & Solve, Create 3D Scene, Apply
+  Smoothing, and Solve These Tracks for tracks you already have. The lens is optional
+  and out of the way; it's asked for only when a shot can't reveal it. Step 2 shows
+  the solve: tracks, error, focal length and how it was found.
 - **More footage.** EXR, DPX, Cineon and TGA sequences; clips with frame offsets or
   sequences that don't start at frame 1. Variable frame rate footage is detected and
   refused instead of producing tracks on the wrong frames.
 - Packages for Windows (x64), macOS (Apple Silicon) and Linux (x64), each with its
-  own OpenCV and ONNX Runtime. Nothing else to install.
+  own OpenCV. Nothing else to install.
 
 ### Changed
 - Apply Smoothing re-solves with the same safeguards as Auto-Track & Solve and keeps
   the lens.
-- The 0.2 step-by-step tracker is still available as **Classic pipeline
-  (fallback)**.
 - The solver tries the focal length from several starting points, and keeps the
   best when Blender's solver lands in a poor result. Pruning outlier tracks is undone
   if it makes the solve worse.
@@ -52,6 +50,12 @@ later.
   Python detection and its installer. It needed sockets, subprocesses and a separate
   Python install.
 - The settings-prediction model and the ML training scripts (`ml/`).
+- The 0.2 step-by-step pipeline and everything that came with it: its presets
+  (Quality, Footage Type, Tripod, Robust), Region Tools, the cleanup and
+  select-high-error tools, the classic results report, and its ONNX models. Auto-Track
+  & Solve beat it on 16 more of the 23 benchmark shots (20 usable against 4).
+- ONNX Runtime and the experimental AI point-tracking backend. Each package is
+  14 to 19 MB smaller.
 
 ### For developers
 - `tools/gen_shots.py` renders 23 benchmark shots with known cameras;

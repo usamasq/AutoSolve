@@ -235,5 +235,5 @@ def reader_for_clip(clip, max_side=None, grey=True):
         raise IOError("The clip's frame offset leaves no frames to track")
     if (reader.src_w, reader.src_h) != (clip.size[0], clip.size[1]):
         raise IOError(f"OpenCV reads this footage as {reader.src_w}x{reader.src_h} but Blender shows "
-                      f"{clip.size[0]}x{clip.size[1]}. Try the classic pipeline, or transcode the clip")
+                      f"{clip.size[0]}x{clip.size[1]}. Convert the clip to H.264 MP4 or an image sequence")
     return reader

@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""'Auto-Track & Solve': one click on the Core pipeline, the main button since 0.3.
+"""'Auto-Track & Solve': the one button.
 
-Dense tracking runs in a worker thread on raw frames (no bpy calls there), so the
-UI stays responsive. Writing tracks and solving happen on the main thread.
-The same structure will host the AI backend: only the tracker call changes.
+Tracking runs in a worker thread on raw frames (no bpy calls there), so the UI stays
+responsive. Writing tracks and solving happen on the main thread.
 """
 import threading
 import time
@@ -64,6 +63,80 @@ def _track_worker(reader, state):
         state["cancelled"] = True
     except Exception as e:  # reported on the main thread
         state["error"] = f"{type(e).__name__}: {e}"
+
+
+def _show_result(op, context, clip, rep, n, t0, fail_tail=""):
+    """Tell the user how the solve went: the panel's summary and warning, and a report."""
+    warning = ""
+    loose_px = 1.0 * max(1.0, clip.size[1] / 1080)  # 1 px at 1080p, scaled with resolution
+    if rep["valid"] and rep["error"] > loose_px:
+        warning = (f"The solve misses its tracks by {rep['error']:.2f} px on average, which is high: "
+                   "the camera may drift. Moving objects, reflections or a wrong focal length are "
+                   "the usual causes. ")
+    if rep["valid"] and rep.get("focal") == "ambiguous":
+        warning += (f"This camera move can't reveal the lens, so "
+                    f"{clip.tracking.camera.focal_length:.0f} mm was assumed. If 3D objects look "
+                    "wrong in the shot, enter your lens below and track again.")
+    elif not rep["valid"]:
+        warning = rep.get("message", "") or "No reliable solve."
+    settings = _settings(context)
+    if settings:
+        settings.has_solve = bool(rep["valid"])
+        settings.solve_warning = warning
+        settings.report_tracks_used = rep.get("tracks_used", 0) if rep["valid"] else 0
+        settings.report_tracks_written = n
+        settings.report_error = rep["error"] if rep["valid"] else 0.0
+        settings.report_focal_mm = clip.tracking.camera.focal_length
+        settings.report_focal_status = rep.get("focal", "")
+        settings.report_total_time = time.time() - t0
+    focal_note = {"measured": " (measured)", "known": " (as entered)",
+                  "ambiguous": " (assumed: check it)"}.get(rep.get("focal"), "")
+    if rep["valid"]:
+        op.report({"WARNING"} if warning else {"INFO"},
+                  f"Solved: {rep['error']:.2f} px from {rep['tracks_used']} of {n} tracks, "
+                  f"focal {clip.tracking.camera.focal_length:.1f} mm{focal_note}")
+    else:
+        op.report({"WARNING"}, f"No reliable solve ({rep.get('reason')}). {rep.get('message', '')} {fail_tail}")
+
+
+class AUTOSOLVE_OT_solve_tracks(Operator):
+    bl_idname = "autosolve.solve_tracks"
+    bl_label = "Solve These Tracks"
+    bl_description = ("Solve the camera from the tracks already on the clip, with AutoSolve's lens "
+                      "search and checks. No tracks are added or deleted")
+    bl_options = {"REGISTER", "UNDO"}
+
+    @classmethod
+    def poll(cls, context):
+        clip = getattr(context, "edit_movieclip", None)
+        if clip is None or _job.get("running"):
+            return False
+        from .snapshot import camera_object
+        return len(camera_object(clip)[1].tracks) >= 8
+
+    def execute(self, context):
+        from . import solve
+        from .snapshot import TrackSnapshot, camera_object
+        clip = context.edit_movieclip
+        _sync_scene_to_clip(context.scene, clip)
+        t0 = time.time()
+        snap = TrackSnapshot(clip)
+        settings = _settings(context)
+        try:
+            # No pruning: these are the user's tracks, so none are deleted.
+            rep = solve.auto_solve(clip, max_prune_rounds=0,
+                                   focal_known=bool(settings and settings.focal_known))
+        except Exception as e:
+            snap.restore()
+            self.report({"ERROR"}, f"Solve failed ({type(e).__name__}: {e}); the clip was restored")
+            return {"CANCELLED"}
+        if rep["valid"]:
+            snap.finish()
+        else:
+            snap.restore()
+        _show_result(self, context, clip, rep, len(camera_object(clip)[1].tracks), t0,
+                     "The clip was left as it was.")
+        return {"FINISHED"}
 
 
 class AUTOSOLVE_OT_core_track_solve(Operator):
@@ -163,8 +236,8 @@ class AUTOSOLVE_OT_core_track_solve(Operator):
         if (ts.first_index, ts.length) != (first, count):
             self.report({"ERROR"}, f"Decoded {ts.length} frames but Blender shows {count}, "
                                    "so tracks would land on the wrong frames. "
-                                   "This usually means variable frame rate: transcode to a constant "
-                                   "frame rate or use the classic pipeline. The clip was not changed")
+                                   "This usually means variable frame rate (common on phones): "
+                                   "convert it to a constant frame rate. The clip was not changed")
             return {"CANCELLED"}
         snap = TrackSnapshot(clip)
         try:
@@ -183,43 +256,13 @@ class AUTOSOLVE_OT_core_track_solve(Operator):
             restored = True
         else:
             snap.finish()
-        warning = ""
-        loose_px = 1.0 * max(1.0, clip.size[1] / 1080)  # 1 px at 1080p, scaled with resolution
-        if rep["valid"] and rep["error"] > loose_px:
-            warning = (f"The solve misses its tracks by {rep['error']:.2f} px on average, which is high: "
-                       "the camera may drift. Moving objects, reflections or a wrong focal length are "
-                       "the usual causes. ")
-        if rep["valid"] and rep.get("focal") == "ambiguous":
-            warning += (f"This camera move can't reveal the lens, so "
-                       f"{clip.tracking.camera.focal_length:.0f} mm was assumed. If 3D objects look "
-                       "wrong in the shot, enter your lens below and track again.")
-        elif not rep["valid"]:
-            warning = rep.get("message", "") or "No reliable solve."
-        settings = _settings(context)
-        if settings:
-            settings.has_solve = bool(rep["valid"])
-            settings.solve_error = rep["error"] if rep["valid"] else 0.0
-            settings.point_count = rep.get("tracks_used", 0) if rep["valid"] else 0
-            settings.solve_warning = warning
-            settings.report_pipeline = "CORE"
-            settings.report_bundles = rep.get("tracks_used", 0) if rep["valid"] else 0
-            settings.report_after_cleanup = n
-            settings.report_error = rep["error"] if rep["valid"] else 0.0
-            settings.report_focal_mm = clip.tracking.camera.focal_length
-            settings.report_focal_status = rep.get("focal", "")
-            settings.report_total_time = time.time() - getattr(self, "t0", time.time())
-        focal_note = {"measured": " (measured)", "known": " (as entered)",
-                      "ambiguous": " (assumed: check it)"}.get(rep.get("focal"), "")
         if rep["valid"]:
-            self.report({"WARNING"} if warning else {"INFO"},
-                        f"Solved: {rep['error']:.2f} px from {rep['tracks_used']} of {n} tracks, "
-                        f"focal {clip.tracking.camera.focal_length:.1f} mm{focal_note}")
+            tail = ""
         elif restored:
-            self.report({"WARNING"}, f"No reliable solve ({rep.get('reason')}). {rep.get('message', '')} "
-                                     f"Your {snap.track_count} tracks were put back.")
+            tail = f"Your {snap.track_count} tracks were put back."
         else:
-            self.report({"WARNING"}, f"No reliable solve ({rep.get('reason')}). {rep.get('message', '')} "
-                                     f"{n} tracks were kept for manual work.")
+            tail = f"{n} tracks were kept for manual work."
+        _show_result(self, context, clip, rep, n, getattr(self, "t0", time.time()), tail)
         return {"FINISHED"}
 
     def _end(self, context):
@@ -236,7 +279,7 @@ class AUTOSOLVE_OT_core_track_solve(Operator):
             context.area.tag_redraw()
 
 
-classes = (AUTOSOLVE_OT_core_track_solve,)
+classes = (AUTOSOLVE_OT_core_track_solve, AUTOSOLVE_OT_solve_tracks)
 
 
 def register():
