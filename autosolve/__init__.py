@@ -8,6 +8,7 @@ Modules:
 - properties: the panel's settings and the last solve's summary
 - operators: Create 3D Scene and Apply Smoothing
 - ui: the Clip Editor sidebar panel
+- ui_place: Place Objects, click a surface in the shot to put things on it
 - core: tracking, solving and floor detection (core.ui_preview holds the main button)
 """
 
@@ -17,6 +18,7 @@ try:
     from . import operators
     from . import ui
     from .core import ui_preview
+    from . import ui_place
     HAS_BPY = True
 except ImportError:
     HAS_BPY = False
@@ -28,6 +30,7 @@ if HAS_BPY:
         operators,
         ui,
         ui_preview,
+        ui_place,
     )
 
 

@@ -165,6 +165,27 @@ shortcut).
 Done when those tests pass and a GUI walkthrough works: click the floor, Add Shadow
 Catcher, render.
 
+**Status (2026-12-14): built, waiting for the GUI walkthrough.**
+- `tests/test_place.py` passes on clean_dolly, cine_dolly_50mm, phone_walk,
+  phone_handheld, drone_orbit and gimbal_crane:
+  - floor normals within 0.1-4.8 degrees at three spots per shot;
+  - the point under the cursor within 1% of the scene's size of the true floor;
+  - phone_handheld's wall within 5.1 degrees (walls are allowed 7: farther points,
+    seen at a slant);
+  - a placed plane lands under the cursor, lying on the surface.
+- Changes from the plan:
+  - The tool runs in the 3D Viewport looking through the camera, not in the Clip
+    Editor: new objects show up in place at once, and Blender's camera view already
+    shows the footage. The Clip Editor button starts it in the first 3D Viewport on
+    screen.
+  - Points are drawn by solve error but not sized by length.
+  - Not built yet: box-selecting points, and running Create 3D Scene on first use
+    (the button only appears once the scene is set up).
+- The fit: a plane through the points near the cursor, anchored on the nearest one,
+  nearer points weighted more, with an inlier band of 1.5% of the distance to the
+  camera. A fit whose points lie along a line (an edge) is rejected and the search
+  widens (70, 112, 175 px).
+
 ### M4. Mask out moving things
 
 1. If the clip has a mask (the Clip Editor's mask, Blender's own tool), tracks are not

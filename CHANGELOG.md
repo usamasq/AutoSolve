@@ -30,6 +30,11 @@ later.
   plane), a sun that casts a visible shadow, and an example cube on the tracked floor
   in view of the first frame. The scene is scaled so the camera is at eye height
   (1.6 m), so new objects come in at sensible sizes.
+- **Place on Footage.** After Create 3D Scene, hover over the shot in the 3D Viewport
+  and AutoSolve shows the surface under the cursor, fitted from the tracked points.
+  Click to add a plane, cube, text, empty or shadow catcher lying on it, or to make it
+  the floor or a wall. On the test shots the surface found is within 5 degrees of the
+  true one.
 - **Level scenes.** Create 3D Scene finds the floor among the solved points and sets
   floor and origin from it, in one click with no dialog. Blender's default left the
   camera tilted 22-27 degrees on the test shots; it now comes out within 0.4-2.4

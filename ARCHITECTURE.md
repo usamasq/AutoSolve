@@ -84,6 +84,14 @@ Three rules guide changes:
     the floor, a sun, Cycles and a transparent film (without it the render hides the
     footage; EEVEE can't render the shadow catcher).
     `scene.bundle_to_world` maps solve coordinates to world space.
+  - Place on Footage (`ui_place.py`): a modal operator in a 3D Viewport looking
+    through the solved camera. A `gpu` draw handler shows the solved points coloured
+    by error and the surface under the cursor; a click opens a menu that adds a plane,
+    cube, text, empty or shadow catcher there, or sets it as the floor or a wall.
+    `core/surface.py` (numpy only, tested headless by `tests/test_place.py`) fits the
+    plane: RANSAC anchored on the point nearest the cursor, nearer points weighted
+    more, an inlier band relative to depth, and points along a line rejected so an
+    edge isn't taken for a surface.
   - Apply Smoothing
   (`core/smoothing.py` smooths each track over its consecutive frames, then
   `solve.resolve_current` re-solves keeping the lens).

@@ -356,6 +356,9 @@ class AUTOSOLVE_PT_phase2_scene(Panel):
             # ══════════════════════════════════════════════
             
             outer_box.label(text="Scene ready", icon='CHECKMARK')
+            row = outer_box.row()
+            row.scale_y = 1.5
+            row.operator("autosolve.place", text="Place on Footage", icon='PIVOT_CURSOR')
             col = outer_box.column(align=True)
             col.scale_y = 0.8
             col.label(text="Press F12 to render: the cube sits", icon='INFO')
@@ -363,6 +366,8 @@ class AUTOSOLVE_PT_phase2_scene(Panel):
             col.label(text="Scale assumes the camera at 1.6 m.", icon='BLANK1')
             col.label(text="To pick the floor yourself, select", icon='BLANK1')
             col.label(text="3 ground tracks and click again.", icon='BLANK1')
+            col.label(text="Place on Footage: hover a surface in", icon='BLANK1')
+            col.label(text="the 3D view and click to add things.", icon='BLANK1')
             outer_box.operator("autosolve.setup_scene", text="Create 3D Scene Again", icon='FILE_REFRESH')
 
 
