@@ -34,6 +34,17 @@ assert [m.frame for m in t1.markers if m.mute] == [11, 26]
 back = T.read_from_clip(clip)
 assert (back.visible == vis).all() and np.allclose(back.xy[vis], xy[vis], atol=1e-3)
 
+# _thin_frames: the focal ladder solves on every k-th frame; the keyframes stay, and
+# undoing restores every marker's mute exactly (markers muted before stay muted).
+from autosolve.core import solve as SV
+state = lambda: [(t.name, m.frame, m.mute) for t in SV._camera(clip).tracks for m in t.markers]
+before = state()
+undo = SV._thin_frames(clip, (22, 23), max_frames=10)
+live = {m.frame for t in SV._camera(clip).tracks for m in t.markers if not m.mute}
+assert 10 <= len(live) <= 13 and {22, 23} <= live, sorted(live)
+SV._mute_undo(undo, clip)
+assert state() == before
+
 # keyframes.choose: a moving camera gives a pair with parallax; a pure pan gives none.
 from autosolve.core import keyframes as K
 rng = np.random.default_rng(0)

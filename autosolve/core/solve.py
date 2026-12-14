@@ -93,6 +93,26 @@ def _mute_undo(changed, clip=None, obj=None):
             m.mute = not on
 
 
+LADDER_FRAMES = 100  # the focal ladder solves on about this many frames
+
+
+def _thin_frames(clip, keys, max_frames=LADDER_FRAMES):
+    """Mute every marker off every k-th frame (keeping the keyframes), so a solve uses
+    about max_frames frames. Returns what to undo (see _mute)."""
+    frames = sorted({m.frame for t in _camera(clip).tracks for m in t.markers})
+    if len(frames) <= max_frames:
+        return []
+    step = -(-len(frames) // max_frames)
+    keep = set(frames[::step]) | set(keys or ())
+    changed = []
+    for t in _camera(clip).tracks:
+        for m in t.markers:
+            if m.frame not in keep and not m.mute:
+                m.mute = True
+                changed.append((t.name, m.frame, True))
+    return changed
+
+
 def _camera_state(clip):
     c = clip.tracking.camera
     return (c.focal_length, c.k1, c.k2, c.k3)
@@ -151,13 +171,19 @@ def _focal_probe(clip, f_user, log, ours=None):  # a generator: see solve_steps
                 break
         keys = picked[1] if picked else None
     errs = {}
-    for f in fs:
-        _set_camera_state(clip, (f, *k))
-        if keys:
-            obj.keyframe_a, obj.keyframe_b = keys
-        yield "Measuring the lens"
-        r = _solve(clip, kf=_Keyframes(clip, chosen=bool(keys)))
-        errs[f] = r["error"] if r["valid"] else None
+    # The ladder only compares lenses with each other: on a long clip every k-th frame
+    # tells them apart as well and solves several times faster.
+    thinned = _thin_frames(clip, keys) if keys else []
+    try:
+        for f in fs:
+            _set_camera_state(clip, (f, *k))
+            if keys:
+                obj.keyframe_a, obj.keyframe_b = keys
+            yield "Measuring the lens"
+            r = _solve(clip, kf=_Keyframes(clip, chosen=bool(keys)))
+            errs[f] = r["error"] if r["valid"] else None
+    finally:
+        _mute_undo(thinned, clip)
     log("  focal curve: " + " ".join(f"{f:.0f}:{e:.2f}" if e is not None else f"{f:.0f}:-" for f, e in errs.items()))
     _set_camera_state(clip, (f_user, *k))
     valid = {f: e for f, e in errs.items() if e is not None}

@@ -84,7 +84,9 @@ AutoSolve now chooses the keyframes itself from the tracks' parallax
 (`core/keyframes.py`, milliseconds), and uses Blender's selection only as a fallback.
 With that:
 - the benchmark gives 21/23 usable with a 7 s median;
-- `long_walk` takes 28 s;
+- `long_walk` takes 28 s (27 s on the later ladder, which also solves on every
+  k-th frame of a long clip; `long_orbit`, `long_drone` and `long_dolly_50mm`, also
+  rendered only when named, take 15-21 s);
 - the longest single step on `clean_dolly` is 1.8 s.
 
 Wrong with no warning goes to 2: `phone_lowlight` as before, and `drone_forward`,
@@ -96,31 +98,42 @@ Eight clips from Pexels (`tools/fetch_pexels.py`), checked with `tools/real_chec
 which draws the floor grid and the example cube over four frames: on a good solve they
 stay put. No ground truth, so this is judged by eye.
 
-| Clip | Frames | First run | Now |
-|---|---|---|---|
-| 7347885 interior, tiled floor | 399 | 0.25 px, focal ambiguous | 0.19 px, 26 mm measured, sticks |
-| 38834555 walk down a paved path | 183 | 0.12 px, ambiguous; floor on the hedge | 0.09 px, 29 mm measured, floor on the path |
-| 27684883 park road, wide lens | 342 | 0.84 px, ambiguous | the same (honestly ambiguous: a flat curve) |
-| 31303944 drone over houses | 379 | 0.36-0.75 px, ambiguous, 118-229 s; floor in the clouds | 0.21 px, 33 mm measured, 40 s; floor level on the town, grid in view |
-| 37396050 handheld, camera in hand in front | 152 | 0.15 px, ambiguous | 0.14 px, 27 mm measured; floor unclear |
-| 40273770 park stroll, portrait | 216 | refused: 5.7 px | 0.13 px, 96 mm measured, sticks |
-| 4101528 shaky street, 4 s | 100 | refused: 65% of frames | all 100 frames, 2.0 px (warned); people fill the frame |
-| 5921059 dash cam, hyperlapse | 338 | refused: 20 px | refused or rated Bad (2.7-14 px): a stabilised hyperlapse, each frame warped, the camera moving inside the car; no fixed lens fits it |
+| Clip | Frames | First run | Now | Solve time |
+|---|---|---|---|---|
+| 7347885 interior, tiled floor | 399 | 0.25 px, focal ambiguous | 0.19 px, 26 mm measured, sticks | 30 s |
+| 38834555 walk down a paved path | 183 | 0.12 px, ambiguous; floor on the hedge | 0.09 px, 29 mm measured, floor on the path | 48 s |
+| 27684883 park road, wide lens | 342 | 0.84 px, ambiguous | the same (honestly ambiguous: a flat curve) | 14 s |
+| 31303944 drone over houses | 379 | 0.36-0.75 px, ambiguous, 118-229 s; floor in the clouds | 0.21 px, 32 mm measured; floor level on the town, grid in view | 22 s |
+| 37396050 handheld, camera in hand in front | 152 | 0.15 px, ambiguous | 0.14 px, 27 mm measured; floor unclear | 29 s |
+| 40273770 park stroll, portrait | 216 | refused: 5.7 px | 0.13 px, 95 mm measured, sticks | 26 s |
+| 4101528 shaky street, 4 s | 100 | refused: 65% of frames | all 100 frames, 2.0 px, rated Bad (3 runs in 4; the 4th refused at 11.6 px); people fill the frame | 41-51 s |
+| 5921059 dash cam, hyperlapse | 338 | refused: 20 px | refused or rated Bad (2.7-14 px): a stabilised hyperlapse, each frame warped, the camera moving inside the car; no fixed lens fits it | 18-85 s |
+
+Solve time excludes tracking (2-4 s). It was 25-95 s on the clips above before the
+last two fixes below.
 
 Found and fixed: the floor (tree tops, clouds, a building front) and the focal
 length (never measured: the search stopped short), frames lost where every track is
 short (the selector kept only the longest), the drone's slow solve (the keyframe pick
 looked at the median point's parallax, which on an aerial is the flat distant ground)
-and its floor origin at the horizon.
+and its floor origin at the horizon. The focal ladder now solves on every k-th frame
+of a long clip (about 100 frames): on four 200-240 frame synthetic shots it gives
+the same focal lengths and errors 22-37% faster, and real clips solve about twice as
+fast.
 
 Repeatability: three runs each of four clips gave the same error to 0.001 px and focal
-lengths within 2%. Only the dash cam varied (libmv runs Ceres on every core, so the
-order of sums changes; it can't be pinned from Python). That clip isn't a fixed-lens
-camera at all, and every run was refused or rated Bad.
+lengths within 2%. Unstable shots vary (libmv runs Ceres on every core, so the order of
+sums changes; it can't be pinned from Python): the dash cam, which isn't a fixed-lens
+camera at all, and the shaky street. Every run of those was refused or rated Bad.
 
-Known limit: drone_forward (synthetic) measures 21.6 mm against 20. Both refines agree
-on it; the gap is lens distortion the solve doesn't fit (k1 -0.02), and the camera
-path itself is accurate (0.1 degrees, 1.4%).
+Known limits, focal length 8-10% off with no warning while the camera path is right:
+- drone_forward (synthetic) measures 21.6 mm against 20. Both refines agree on it;
+  the gap is lens distortion the solve doesn't fit (k1 -0.02). Camera path: 0.1
+  degrees, 1.4%.
+- long_dolly_50mm (200 frames, sideways) measures 44.9 mm against 50 (the 60-frame
+  version: 49.6). On a long lens moving sideways focal length and depth trade off;
+  measuring again after pruning found a clean dip at 45.9, so the error minimum
+  really is there for these tracks. Camera path: 0.4 degrees, 0.3%.
 
 ## History
 

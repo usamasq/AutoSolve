@@ -63,6 +63,10 @@ SHOTS = {
 LONG = {
     # 10 seconds of a phone walk at 24 fps (no rolling shutter, to keep rendering short).
     "long_walk":       dict(motion="walk", frames=240, lens=24, k1=-0.06, noise=3, bitrate=2500, seed=61),
+    # Long shots where the lens can be measured: checks the focal ladder on thinned frames.
+    "long_orbit":      dict(motion="orbit", frames=200, lens=28, noise=2, bitrate=3000, seed=62),
+    "long_drone":      dict(motion="drone_orbit", frames=200, lens=20, k1=-0.02, noise=2, bitrate=3000, seed=63),
+    "long_dolly_50mm": dict(motion="dolly", frames=200, lens=50, noise=1, bitrate=6000, seed=64),
 }
 
 
