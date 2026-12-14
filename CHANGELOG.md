@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 (unreleased)
+## 0.3.0 (2026-12-14)
 
 A rebuild around one rule: everything runs inside Blender. Requires Blender 5.2 or
 later.
