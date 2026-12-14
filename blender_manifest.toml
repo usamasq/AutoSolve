@@ -26,7 +26,9 @@ wheels = [
 ]
 
 [build]
-paths_exclude_pattern = ["__pycache__/", ".*", "tests/", "tools/", "docs/", "*.txt"]
+# Build output and local scratch: the builder ignores .gitignore, and an old dist/ once
+# went into every package (200 MB instead of 45-60 MB).
+paths_exclude_pattern = ["__pycache__/", ".*", "tests/", "tools/", "docs/", "*.txt", "/dist/", "/scratch/", "*.zip"]
 
 [permissions]
 files = "Read movie clip data for tracking analysis"
