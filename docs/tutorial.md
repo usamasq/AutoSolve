@@ -115,6 +115,11 @@ shape back over the thing: it is then followed from that frame instead. To pin i
 several frames, press **I** on each (after selecting the shape with **A**): between
 your keys the shape goes where you put it, and beyond them AutoSolve follows on.
 
+Each clip has its own mask: masking one clip doesn't change another. A mask you already
+have open in the clip editor (a roto for compositing, say) is only used if you click
+**Mask Moving Things** while it's open. Shapes parented to a track can't be used: clear
+the parent (**Alt+P** in mask mode) and AutoSolve follows them itself.
+
 Masking can't help when moving things cover most of the frame for a while: then too
 little is left to track.
 

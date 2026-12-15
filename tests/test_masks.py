@@ -109,7 +109,11 @@ for t in range(n):
         img[sy:sy + 60, max(0, x):min(320, x + 60)] = sq_tex[:, max(0, -x):min(60, 320 - x)]
     frames.append(img)
 box = lambda x: np.array([[x - 4, sy - 4], [x + 64, sy - 4], [x + 64, sy + 64], [x - 4, sy + 64]], float)
-per = MF.follow([{"frames": {15: box(sx0 + 6 * 15)}, "inverted": False, "follow": True}], frames, 1.0)
+store = MF.Frames()  # as the worker keeps them: compressed
+for f in frames:
+    store.append(f)
+assert len(store) == n and np.abs(store[7].astype(int) - frames[7]).mean() < 3
+per = MF.follow([{"frames": {15: box(sx0 + 6 * 15)}, "inverted": False, "follow": True}], store, 1.0)
 err = [abs(float(per[t][0][0][:, 0].min()) - (sx0 + 6 * t - 4)) for t in range(n) if per[t]]
 last = max(t for t in range(n) if per[t])
 print(f"followed square: on frames {min(t for t in range(n) if per[t])}-{last}, "
@@ -153,21 +157,44 @@ U._track_worker(reader_for_clip(clip), state)
 xs_free = state["result"].xy[..., 0][state["result"].visible]
 assert xs_free.min() < W / 3  # without the mask the tracker does use that area
 
-# The operator finds AutoSolve's mask, or else the one shown in the Clip Editor; an empty one is ignored.
+# The operator uses the mask chosen for this clip, only; an empty one is ignored, and a
+# mask that is only open in the Clip Editor (a roto for the compositor) is not used.
 import types
 U.register()
 from autosolve import properties
 properties.register()
-s = scene.autosolve
 assert U.mask_for(bpy.context) is None
 empty = bpy.data.masks.new(name="empty")
-space = types.SimpleNamespace(type="CLIP_EDITOR", mask=empty)
-ctx = types.SimpleNamespace(scene=scene, space_data=space)
+space = types.SimpleNamespace(type="CLIP_EDITOR", mask=still)
+ctx = types.SimpleNamespace(scene=scene, space_data=space, edit_movieclip=clip)
 assert U.mask_for(ctx) is None
-space.mask = still
-assert U.mask_for(ctx) == still
-s.mask = mask
+clip.autosolve_mask = empty
+assert U.mask_for(ctx) is None
+clip.autosolve_mask = mask
 assert U.mask_for(ctx) == mask
+other = bpy.data.movieclips.load(mp4)  # another clip in the scene has no mask
+assert U.mask_for(types.SimpleNamespace(scene=scene, space_data=space, edit_movieclip=other)) is None
+clip.autosolve_mask = None
+
+# Inverted shapes keep the tracker inside any of them, not only where they overlap.
+keep = [(np.array([[0, 0], [100, 0], [100, 100], [0, 100]], float), True),
+        (np.array([[300, 0], [400, 0], [400, 100], [300, 100]], float), True)]
+img = M.Excluder([keep], 500, 200, 1.0, margin=0)(0)
+assert img[50, 50] == 0 and img[50, 350] == 0 and img[50, 200] == 255 and img[150, 50] == 255
+
+# A shape parented to a track can't be read where Blender puts it: said, not misread.
+par = bpy.data.masks.new(name="parented")
+_, sp = add_box(par, 100, 100, 200, 200, name="P")
+clip.tracking.tracks.new(name="T", frame=1)
+sp.points[0].parent.id = clip
+sp.points[0].parent.parent = clip.tracking.objects[0].name
+sp.points[0].parent.sub_parent = "T"
+try:
+    M.plan(par, clip, scene, 0, 5)
+    raise AssertionError("a parented shape was read")
+except ValueError as e:
+    assert "parented" in str(e), e
+
 # Each shape's frame is recorded as it is drawn, kept in the file, and changed only for
 # the shape that is moved after reopening.
 from autosolve.core import mask_watch
@@ -196,4 +223,42 @@ with clip_editor(clip):
     space.mode = "TRACKING"
 assert [list(v) for v in drawn[M.ANCHORS].values()] == [[10, 70]], drawn[M.ANCHORS]
 print("frames drawn on, after reopening and moving the square on 70:", [list(v) for v in drawn[M.ANCHORS].values()])
+
+# Renaming the layer keeps each shape's frame; an undo doesn't give shapes a new one.
+drawn.layers[0].name = "People"
+with clip_editor(clip):
+    space = bpy.context.space_data
+    space.mask, space.mode = drawn, "MASK"
+    scene.frame_set(80); bpy.ops.mask.select_all(action="DESELECT")
+    for p in drawn.layers[0].splines[0].points:
+        p.select = True
+    bpy.ops.transform.translate(value=(0.05, 0, 0)); bpy.context.view_layer.update()
+    space.mode = "TRACKING"
+assert dict(M.stored(drawn, M.ANCHORS)) == {"People": [80, 70]}, M.stored(drawn, M.ANCHORS)
+assert [sorted(p["frames"]) for p in M.plan(drawn, clip, scene, 0, 100)] == [[79], [69]]
+# Ctrl+Z on frame 90 puts the circle and its frames back as they were before the move.
+for p in drawn.layers[0].splines[0].points:
+    for a in ("co", "handle_left", "handle_right"):
+        v = getattr(p, a); setattr(p, a, (v[0] - 0.05, v[1]))
+drawn[M.ANCHORS] = {"L": [10, 70]}
+mask_watch._on_load()  # as undo_post does
+scene.frame_set(90); drawn.update_tag(); bpy.context.view_layer.update()
+assert dict(M.stored(drawn, M.ANCHORS)) == {"People": [10, 70]}, M.stored(drawn, M.ANCHORS)
+
+# Shape keys that hold a shape (a pin) count: keys on 10 and 20 with the same shape,
+# then a move keyed on 30. The user's frames run from 10, not from 20.
+pinned = bpy.data.masks.new(name="pinned"); pinned.use_fake_user = True
+with clip_editor(clip):
+    space = bpy.context.space_data
+    space.mask, space.mode = pinned, "MASK"
+    scene.frame_set(10); bpy.ops.mask.primitive_square_add(size=100); bpy.context.view_layer.update()
+    bpy.ops.mask.shape_key_insert(); bpy.context.view_layer.update()
+    scene.frame_set(20); bpy.ops.mask.shape_key_insert(); bpy.context.view_layer.update()
+    scene.frame_set(30)
+    bpy.ops.transform.translate(value=(0.1, 0, 0)); bpy.context.view_layer.update()
+    bpy.ops.mask.shape_key_insert(); bpy.context.view_layer.update()
+    space.mode = "TRACKING"
+assert [list(v) for v in pinned[M.KEYS].values()] == [[10, 20, 30]], pinned[M.KEYS].to_dict()
+plan = M.plan(pinned, clip, scene, 0, 60)
+assert sorted(plan[0]["frames"]) == list(range(9, 30)), sorted(plan[0]["frames"])
 print("MASK TESTS PASSED")

@@ -61,23 +61,54 @@ def _inside_frame(poly, w, h):
 
 
 class _Background:
-    """The background's motion between neighbouring frames, measured once per pair."""
+    """The background's motion between neighbouring frames, from points outside every
+    masked thing known on the frame. Measured for each shape (not shared): what is known
+    to be masked grows as shapes are followed."""
 
-    def __init__(self, imgs):
-        self.imgs, self.cache = imgs, {}
+    def __init__(self, imgs, others=lambda t: ()):
+        self.imgs, self.others = imgs, others
 
     def __call__(self, t, u, exclude):
-        key = (t, u)
-        if key not in self.cache:
-            import cv2
-            a, b = self.imgs[t], self.imgs[u]
-            p0 = _features(a, 255 - exclude, BG_POINTS)
-            p1, ok = _lk(a, b, p0)
-            H = None
-            if ok.sum() >= 12:
-                H, _ = cv2.findHomography(p0[ok], p1[ok], cv2.RANSAC, 1.0)
-            self.cache[key] = H
-        return self.cache[key]
+        import cv2
+        a, b = self.imgs[t], self.imgs[u]
+        p0 = _features(a, 255 - exclude, BG_POINTS)
+        p1, ok = _lk(a, b, p0)
+        H = None
+        if ok.sum() >= 12:
+            H, _ = cv2.findHomography(p0[ok], p1[ok], cv2.RANSAC, 1.0)
+        return H
+
+
+class Frames:
+    """The clip's small grey frames, kept JPEG-compressed (about a tenth of the memory:
+    a long clip would not fit otherwise) and decoded when used."""
+
+    QUALITY = 92
+    KEEP = 4  # decoded frames kept: following steps to the next frame
+
+    def __init__(self):
+        self._data, self._decoded = [], {}
+
+    def append(self, img):
+        import cv2
+        ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, self.QUALITY])
+        self._data.append(buf if ok else img)
+
+    def __len__(self):
+        return len(self._data)
+
+    def __getitem__(self, t):
+        import cv2
+        if t < 0:
+            t += len(self._data)
+        img = self._decoded.get(t)
+        if img is None:
+            d = self._data[t]
+            img = cv2.imdecode(d, cv2.IMREAD_GRAYSCALE) if d.ndim == 1 else d
+            if len(self._decoded) >= self.KEEP:
+                self._decoded.pop(next(iter(self._decoded)))
+            self._decoded[t] = img
+        return img
 
 
 MAX_GROW = 1.06  # per frame: a thing can't change size faster (outliers otherwise do)
@@ -122,7 +153,10 @@ def carry(imgs, poly, t0, step, stop, bg, user_frames=()):
     while t + step != stop and 0 <= t + step < len(imgs):
         u = t + step
         a, b = imgs[t], imgs[u]
-        H = bg(t, u, _poly_mask((h, w), P, grow=6))
+        ex = _poly_mask((h, w), P, grow=6)
+        for other in bg.others(t):  # the other things masked on this frame aren't background
+            ex |= _poly_mask((h, w), other, grow=6)
+        H = bg(t, u, ex)
         p1, ok = _lk(a, b, pts)
         own = ok.copy()
         if H is not None and len(pts):
@@ -164,7 +198,7 @@ def follow(plan, imgs, small_scale, progress=None):
     Blender gives."""
     n = len(imgs)
     per_frame = [[] for _ in range(n)]
-    bg = _Background(imgs)
+    bg = _Background(imgs, lambda t: [P * small_scale for P, inv in per_frame[t] if not inv])
     for k, shape in enumerate(plan):
         user = shape["frames"]  # frame -> polygon in clip pixels
         for t, poly in user.items():

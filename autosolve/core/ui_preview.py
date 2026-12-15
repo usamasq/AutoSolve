@@ -45,14 +45,12 @@ class Cancelled(Exception):
 
 
 def mask_for(context):
-    """The mask to keep the tracker out of: AutoSolve's, else the Clip Editor's. None if
-    there is none or it has no shapes."""
+    """The mask the user chose for this clip (Mask Moving Things), or None if there is
+    none or it has no shapes. A mask that is only open in the Clip Editor (a roto for the
+    compositor, say) is not used until the user picks it."""
     from .masks import shape_count
-    settings = _settings(context)
-    mask = getattr(settings, "mask", None)
-    if mask is None:
-        space = getattr(context, "space_data", None)
-        mask = getattr(space, "mask", None) if getattr(space, "type", "") == "CLIP_EDITOR" else None
+    clip = getattr(context, "edit_movieclip", None)
+    mask = getattr(clip, "autosolve_mask", None)
     return mask if mask is not None and shape_count(mask) else None
 
 
@@ -66,7 +64,7 @@ class MaskJob:
     def excluder(self, progress=None):
         from . import masks, mask_follow
         if any(shape["follow"] for shape in self.plan):
-            imgs = []
+            imgs = mask_follow.Frames()
             for _, img in self.small:
                 imgs.append(img)
                 if progress:
@@ -372,6 +370,9 @@ class AUTOSOLVE_OT_core_track_solve(_Modal, Operator):
             return {"CANCELLED"}
         try:
             exclude = _mask_job(context, clip, reader)
+        except ValueError as e:  # the mask is one AutoSolve can't use, said in words
+            self.report({"ERROR"}, f"Can't use the mask: {e}")
+            return {"CANCELLED"}
         except Exception as e:
             self.report({"ERROR"}, f"Can't read the mask ({type(e).__name__}: {e}); nothing was changed")
             return {"CANCELLED"}

@@ -12,7 +12,7 @@ masks.ANCHORS, so it is saved with the file.
 import bpy
 from bpy.app.handlers import persistent
 
-_last = {}  # mask name -> {layer name: [spline snapshot]}
+_last = {}  # mask name -> {layer name (as stored in ANCHORS): [spline snapshot]}
 
 
 def _snapshot(spline):
@@ -21,23 +21,30 @@ def _snapshot(spline):
 
 
 def note_edit(mask, frame):
-    """Compare the mask with how it was last seen; give new or changed shapes `frame`."""
-    from .masks import ANCHORS
-    anchors = {k: list(v) for k, v in mask.get(ANCHORS, {}).items()}
-    if mask.name in _last:
-        before = _last[mask.name]
+    """Compare the mask with how it was last seen; give new or changed shapes `frame`.
+    An update that changes no shape is a shape key being inserted (I): its frame is kept
+    for the layers that have selected points, as Blender keys those."""
+    from .masks import ANCHORS, KEYS, stored, layer_sources
+    anchors, keys = stored(mask, ANCHORS), stored(mask, KEYS)
+    src = layer_sources(mask, anchors)  # a renamed layer keeps its entries
+    first_sight = mask.name not in _last
+    if first_sight:
+        # A new mask, or the first edit since the file was opened or an undo: shapes that
+        # have a frame keep it, the rest are being drawn now.
+        before = {}
+        for layer in mask.layers:
+            old = anchors.get(src[layer.name], [])
+            before[src[layer.name]] = [_snapshot(s) if i < len(old) and old[i] >= 0 else None
+                                       for i, s in enumerate(layer.splines)]
     else:
-        # First sight (a new mask, or since the file was opened): shapes that have a frame
-        # keep it, the rest are being drawn now.
-        before = {layer.name: [_snapshot(s) if i < len(anchors.get(layer.name, [])) and
-                               anchors[layer.name][i] >= 0 else None
-                               for i, s in enumerate(layer.splines)] for layer in mask.layers}
-    now, changed = {}, False
+        before = _last[mask.name]
+    now, new_anchors, new_keys, same = {}, {}, {}, True
     for layer in mask.layers:
         snaps = [_snapshot(s) for s in layer.splines]
         now[layer.name] = snaps
-        old_snaps = before.get(layer.name, [])
-        old_frames = anchors.get(layer.name, [])
+        old_snaps = before.get(src[layer.name], [])
+        old_frames = anchors.get(src[layer.name], [])
+        same &= snaps == old_snaps
         frames = []
         used = set()
         for snap in snaps:
@@ -49,12 +56,18 @@ def note_edit(mask, frame):
                 frames.append(old_frames[j] if j < len(old_frames) else -1)
             else:
                 frames.append(int(frame))
-        if frames != old_frames:
-            anchors[layer.name] = frames
-            changed = True
+        new_anchors[layer.name] = frames
+        if src[layer.name] in keys:
+            new_keys[layer.name] = keys[src[layer.name]]
+    if same and not first_sight and len(now) == len(before):
+        for layer in mask.layers:
+            if any(p.select for s in layer.splines for p in s.points):
+                new_keys[layer.name] = sorted(set(new_keys.get(layer.name, [])) | {int(frame)})
     _last[mask.name] = now
-    if changed:
-        mask[ANCHORS] = anchors
+    if new_anchors != anchors:
+        mask[ANCHORS] = new_anchors
+    if new_keys != keys:
+        mask[KEYS] = new_keys
 
 
 @persistent
@@ -66,15 +79,21 @@ def _on_update(scene, depsgraph):
 
 @persistent
 def _on_load(*_):
+    # Also after undo and redo: the mask is back as it was, and _last isn't.
     _last.clear()
+
+
+_HANDLERS = ("load_post", "undo_post", "redo_post")
 
 
 def register():
     bpy.app.handlers.depsgraph_update_post.append(_on_update)
-    bpy.app.handlers.load_post.append(_on_load)
+    for name in _HANDLERS:
+        getattr(bpy.app.handlers, name).append(_on_load)
 
 
 def unregister():
-    for lst, fn in ((bpy.app.handlers.depsgraph_update_post, _on_update), (bpy.app.handlers.load_post, _on_load)):
+    for lst, fn in ((bpy.app.handlers.depsgraph_update_post, _on_update),
+                    *((getattr(bpy.app.handlers, n), _on_load) for n in _HANDLERS)):
         if fn in lst:
             lst.remove(fn)

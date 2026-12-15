@@ -111,12 +111,13 @@ class AUTOSOLVE_OT_mask_edit(Operator):
         return getattr(context, "edit_movieclip", None) is not None and _clip_space(context) is not None
 
     def execute(self, context):
-        settings, space = context.scene.autosolve, _clip_space(context)
-        mask = settings.mask or space.mask
+        clip, space = context.edit_movieclip, _clip_space(context)
+        # This clip's mask; else the one open in the Clip Editor, now chosen by the user.
+        mask = clip.autosolve_mask or space.mask
         if mask is None:
             mask = bpy.data.masks.new(name="AutoSolve mask")
             mask.layers.active = mask.layers.new(name="Moving things")
-        settings.mask = mask
+        clip.autosolve_mask = mask
         space.mask = mask
         space.mode = 'MASK'
         space.show_mask_overlay = True
@@ -148,13 +149,15 @@ class AUTOSOLVE_OT_mask_clear(Operator):
                       "(Blender's mask list), so you can pick it again in mask mode")
     bl_options = {'REGISTER', 'UNDO'}
 
+    @classmethod
+    def poll(cls, context):
+        return getattr(context, "edit_movieclip", None) is not None
+
     def execute(self, context):
-        settings, space = context.scene.autosolve, _clip_space(context)
-        if space is not None and space.mask is not None and space.mask == settings.mask:
+        clip, space = context.edit_movieclip, _clip_space(context)
+        if space is not None and space.mask is not None and space.mask == clip.autosolve_mask:
             space.mask = None
-        elif space is not None and settings.mask is None:
-            space.mask = None  # the Clip Editor's own mask was the one in use
-        settings.mask = None
+        clip.autosolve_mask = None
         return {'FINISHED'}
 
 

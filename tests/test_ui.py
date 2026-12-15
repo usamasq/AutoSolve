@@ -79,13 +79,13 @@ blender_ctx = importlib.import_module(addon.__name__ + ".autosolve.core.blender_
 with blender_ctx.clip_editor(clip):
     space = bpy.context.space_data
     assert bpy.ops.autosolve.mask_edit() == {"FINISHED"}
-    assert space.mode == "MASK" and space.mask == settings.mask is not None
+    assert space.mode == "MASK" and space.mask == clip.autosolve_mask is not None
     items = draw_all(clip, "drawing a mask", space)
     assert "<autosolve.mask_done>" in items and ui.MASK_HINT[0] in items, items
     # Each shape gets the frame it is drawn on, whatever is clicked when. Blender's UI
     # updates after every operator; headless, view_layer.update() stands in for it.
     sc = bpy.context.scene
-    frames = lambda: [list(v) for v in settings.mask["autosolve_frames"].values()]
+    frames = lambda: [list(v) for v in clip.autosolve_mask["autosolve_frames"].values()]
     sc.frame_set(12)
     assert bpy.ops.mask.primitive_circle_add() == {"FINISHED"}
     bpy.context.view_layer.update()
@@ -98,7 +98,7 @@ with blender_ctx.clip_editor(clip):
     assert frames() == [[12, 30]], frames()
     sc.frame_set(50)  # move the circle there: it now belongs to frame 50
     bpy.ops.mask.select_all(action="DESELECT")
-    for p in settings.mask.layers[0].splines[0].points:
+    for p in clip.autosolve_mask.layers[0].splines[0].points:
         p.select = True
     bpy.ops.transform.translate(value=(0.05, 0, 0))
     bpy.context.view_layer.update()
@@ -108,11 +108,11 @@ with blender_ctx.clip_editor(clip):
     assert frames() == [[50, 30]], frames()
     items = draw_all(clip, "masked", space)
     assert "Masked: 2 things, followed" in items and "<autosolve.mask_clear>" in items, items
-    mask = settings.mask
-    assert bpy.ops.autosolve.mask_edit() == {"FINISHED"} and settings.mask == mask  # edits, no new mask
+    mask = clip.autosolve_mask
+    assert bpy.ops.autosolve.mask_edit() == {"FINISHED"} and clip.autosolve_mask == mask  # edits, no new mask
     bpy.ops.autosolve.mask_done()
     assert bpy.ops.autosolve.mask_clear() == {"FINISHED"}
-    assert settings.mask is None and space.mask is None
+    assert clip.autosolve_mask is None and space.mask is None
     items = draw_all(clip, "mask cleared", space)
     assert "<autosolve.mask_edit>" in items and not any(t.startswith("Masked") for t in items), items
 
@@ -144,6 +144,7 @@ for rep, want in (({"valid": False, "reason": "degenerate", "error": 0, "message
 result({"valid": False, "reason": "high_error", "error": 0, "message": "misses..."})
 items = draw_all(clip, "failed: mask and lens")
 assert items.count("<autosolve.mask_edit>") == 1 and "[focal_length]" in items, items
+assert "[focal_known]" in items, items  # else the next run measures the lens again
 assert "<autosolve.core_track_solve>" in items  # the big button; no second Track Again
 assert items.count("<autosolve.core_track_solve>") == 1, items
 result({"valid": True, "error": 0.3, "focal": "ambiguous", "tracks_used": 90})

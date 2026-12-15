@@ -18,13 +18,6 @@ class AutoSolveSettings(PropertyGroup):
         default=False,
     )
 
-    mask: PointerProperty(
-        name="Mask",
-        type=bpy.types.Mask,
-        description="Areas Auto-Track & Solve leaves alone: draw around people, cars and "
-                    "anything else that moves on its own",
-    )
-
     track_smooth_factor: FloatProperty(
         name="Smoothing",
         description="How strongly Reduce Jitter evens out the tracks (0 = none, 1 = heavy)",
@@ -64,9 +57,15 @@ def register():
     for cls in classes:
         bpy.utils.register_class(cls)
     bpy.types.Scene.autosolve = PointerProperty(type=AutoSolveSettings)
+    # On the clip, not the scene: a mask drawn for one clip means nothing in another.
+    bpy.types.MovieClip.autosolve_mask = PointerProperty(
+        name="Mask", type=bpy.types.Mask,
+        description="Areas Auto-Track & Solve leaves alone in this clip: people, cars and "
+                    "anything else that moves on its own")
 
 
 def unregister():
+    del bpy.types.MovieClip.autosolve_mask
     del bpy.types.Scene.autosolve
     for cls in reversed(classes):
         bpy.utils.unregister_class(cls)

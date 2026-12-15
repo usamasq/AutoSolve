@@ -124,6 +124,8 @@ def _draw_message(layout, context, in_track_step=False):
         row = box.row(align=True)
         row.prop(cam, "focal_length", text="Focal")
         row.prop(cam, "sensor_width", text="Sensor")
+        # Without this the next run measures the lens again and the entry is lost.
+        box.prop(settings, "focal_known", text="Use this lens")
     if "mask" in steps:
         _draw_mask(box, context)
     if in_track_step:

@@ -64,6 +64,11 @@ def _shapes(mask, width, height, aspect, keyed=False):
         if layer.hide:
             continue
         for si, spline in enumerate(layer.splines):
+            if any(p.parent.id is not None and p.parent.sub_parent for p in spline.points):
+                # Blender moves parented points in data Python can't read (points_deform),
+                # so this shape would be read where it was before parenting.
+                raise ValueError(f'a shape in mask layer "{layer.name}" is parented to a track. '
+                                 "Clear its parent (Alt+P in mask mode): AutoSolve follows it itself")
             poly = _spline_outline(spline)
             if poly is not None:
                 shapes[li, si] = (mask_to_pixels(poly, width, height, aspect), bool(layer.invert))
@@ -100,6 +105,51 @@ def outlines(mask, clip, scene, first_index, count, depsgraph=None):
 
 
 ANCHORS = "autosolve_frames"  # on the Mask: {layer name: [scene frame each shape was drawn on]}
+KEYS = "autosolve_keys"       # on the Mask: {layer name: [scene frames of the layer's shape keys]}
+
+
+def stored(mask, prop):
+    """{layer name: list} kept on the mask under ANCHORS or KEYS."""
+    return {k: list(v) for k, v in mask.get(prop, {}).items()}
+
+
+def layer_sources(mask, anchors):
+    """{layer name now: the name its entries are stored under}. A renamed layer takes an
+    entry left under a name no layer has now (one with a frame per shape first)."""
+    names = [layer.name for layer in mask.layers]
+    orphans = [k for k in anchors if k not in names]
+    out = {}
+    for layer in mask.layers:
+        if layer.name in anchors or not orphans:
+            out[layer.name] = layer.name
+        else:
+            k = next((k for k in orphans if len(anchors[k]) == len(layer.splines)), orphans[0])
+            orphans.remove(k)
+            out[layer.name] = k
+    return out
+
+
+def _fcurve_keys(mask):
+    """{(layer name, spline index): {scene frames}} of keyframes on the mask's points."""
+    import re
+    ad = mask.animation_data
+    action = ad.action if ad else None
+    if action is None:
+        return {}
+    curves = getattr(action, "fcurves", None)
+    if curves is None:  # slotted actions
+        try:
+            from bpy_extras import anim_utils
+            bag = anim_utils.action_get_channelbag_for_slot(action, ad.action_slot)
+            curves = bag.fcurves if bag else []
+        except Exception:
+            curves = []
+    out = {}
+    for fc in curves:
+        m = re.match(r'layers\["(.+?)"\]\.splines\[(\d+)\]', fc.data_path)
+        if m:
+            out.setdefault((m[1], int(m[2])), set()).update(int(round(k.co[0])) for k in fc.keyframe_points)
+    return out
 
 
 def set_anchor(mask, layer, frame, spline=None):
@@ -142,8 +192,16 @@ def plan(mask, clip, scene, first_index, count, anchor_frame=None):
                 seen.setdefault(key, {})[t] = shape
     finally:
         scene.frame_set(frame0, subframe=sub0)
-    anchors = mask.get(ANCHORS, {})
-    names = [layer.name for layer in mask.layers]
+    anchors, keys = stored(mask, ANCHORS), stored(mask, KEYS)
+    src = layer_sources(mask, anchors)
+    names = [src[layer.name] for layer in mask.layers]
+    fkeys = _fcurve_keys(mask)
+    sf0 = scene_frame(0)
+
+    def key_ts(li, si):
+        """The frames of the shape's keys inside the footage (shape keys, keyframes)."""
+        frames = set(keys.get(names[li], [])) | fkeys.get((mask.layers[li].name, si), set())
+        return sorted(f - sf0 for f in frames if 0 <= f - sf0 < count)
 
     def anchor_t(li, si):
         frames = list(anchors.get(names[li], []))
@@ -158,8 +216,11 @@ def plan(mask, clip, scene, first_index, count, anchor_frame=None):
         changes = [t for t in ts[1:] if t - 1 in polys and not same(polys[t], polys[t - 1])]
         if inverted:
             out.append({"frames": polys, "inverted": True, "follow": False})
-        elif changes:
-            first, last = changes[0] - 1, changes[-1]  # the first and last key
+        elif changes or len(key_ts(*key)) >= 2:
+            # From the first key to the last: keys that hold the same shape (a pin) count,
+            # though Blender's evaluated shape doesn't change there.
+            ends = key_ts(*key) + ([changes[0] - 1, changes[-1]] if changes else [])
+            first, last = min(ends), max(ends)
             out.append({"frames": {t: polys[t] for t in ts if first <= t <= last},
                         "inverted": False, "follow": True})
         elif anchor_t(*key) in polys:
@@ -198,10 +259,16 @@ class Excluder:
             return self._img
         w, h = self.size
         img = np.zeros((h, w), np.uint8)
+        keep = None  # inverted shapes: track only inside them, inside any of them
         for poly, inverted in shapes:
             one = np.zeros((h, w), np.uint8)
             cv2.fillPoly(one, [np.round(poly * self.scale - 0.5).astype(np.int32)], 255)
-            img |= (255 - one) if inverted else one
+            if inverted:
+                keep = one if keep is None else keep | one
+            else:
+                img |= one
+        if keep is not None:
+            img |= 255 - keep
         if self.margin > 0:
             k = 2 * self.margin + 1
             img = cv2.dilate(img, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
