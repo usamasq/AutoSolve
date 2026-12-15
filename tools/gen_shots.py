@@ -326,7 +326,9 @@ def render_shot(name, spec, out_dir):
             img = stack[lo, np.arange(Ho)] * (1 - w) + stack[hi, np.arange(Ho)] * w
         img = finish_frame(np.clip(img + 0.5, 0, 255).astype(np.uint8), s, maps, nrng)
         cv2.imwrite(os.path.join(tmp, f"f_{f:04d}.png"), img)
-    encode(tmp, n, os.path.join(out_dir, name + ".mp4"), s["bitrate"])
+    # Bitrates are set for 960x540: keep the bits per pixel at other sizes.
+    rate = int(s["bitrate"] * W * H / (960 * 540))
+    encode(tmp, n, os.path.join(out_dir, name + ".mp4"), rate)
     with open(os.path.join(out_dir, name + "_gt.json"), "w") as fh:
         json.dump(gt, fh)
     shutil.rmtree(tmp, ignore_errors=True)
