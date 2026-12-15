@@ -35,7 +35,9 @@ else:
     U._sync_scene_to_clip(bpy.context.scene, clip)
     t0 = time.time()
     state = {}
-    U._track_worker(frames.reader_for_clip(clip), state)
+    side = os.environ.get("AUTOSOLVE_MAX_SIDE")  # measuring: track at this size instead
+    reader = frames.reader_for_clip(clip, max_side=int(side)) if side else frames.reader_for_clip(clip)
+    U._track_worker(reader, state)
     tracks.write_to_clip(state["result"], clip, prefix="AS", tracking_object=snapshot.camera_object(clip)[1])
     t1 = time.time()
     rep = solve.auto_solve(clip, log=lambda *a: None)

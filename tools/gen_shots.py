@@ -22,6 +22,10 @@ import numpy as np
 from mathutils import Vector, Matrix
 
 W, H, FPS = 960, 540, 24
+# AUTOSOLVE_SHOT_SIZE=3840x2160 renders the same shots (same lens, same paths) at another
+# size, for checking how tracking scales with resolution.
+if os.environ.get("AUTOSOLVE_SHOT_SIZE"):
+    W, H = (int(v) for v in os.environ["AUTOSOLVE_SHOT_SIZE"].lower().split("x"))
 SENSOR = 36.0
 
 
