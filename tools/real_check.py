@@ -37,7 +37,10 @@ else:
     state = {}
     side = os.environ.get("AUTOSOLVE_MAX_SIDE", "1920")  # as the add-on does; 0 = full size
     reader = frames.reader_for_clip(clip, max_side=int(side) or None)
-    U._track_worker(reader, state)
+    exclude = None
+    if os.environ.get("AUTOSOLVE_MASK"):  # boxes to mask, see masks.excluder_from_boxes
+        exclude = mod("core.masks").excluder_from_boxes(json.load(open(os.environ["AUTOSOLVE_MASK"])), reader)
+    U._track_worker(reader, state, exclude)
     tracks.write_to_clip(state["result"], clip, prefix="AS", tracking_object=snapshot.camera_object(clip)[1])
     t1 = time.time()
     rep = solve.auto_solve(clip, log=lambda *a: None)

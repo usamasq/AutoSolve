@@ -35,6 +35,9 @@ class _Keyframes:
             self.chosen = True
 
 
+MIN_BUNDLES = 8  # tracks placed in 3D: fewer is no solve
+
+
 def _solve(clip, tripod=False, refine_focal=False, refine_radial=False, kf=None):
     s = clip.tracking.settings
     s.use_tripod_solver = tripod
@@ -49,9 +52,14 @@ def _solve(clip, tripod=False, refine_focal=False, refine_radial=False, kf=None)
         except RuntimeError as e:
             return {"valid": False, "error": None, "message": str(e).strip()}
     r = _camera(clip).reconstruction
+    valid = bool(r.is_valid)
+    if valid and len(_tracks_with_bundles(clip)) < MIN_BUNDLES:
+        # Blender calls a solve valid when the start went wrong and it placed one or two
+        # tracks; their error is near zero, so it would win every comparison.
+        valid = False
     if kf is not None:
-        kf.solved(r.is_valid, tripod)
-    return {"valid": bool(r.is_valid), "error": float(r.average_error) if r.is_valid else None,
+        kf.solved(valid, tripod)
+    return {"valid": valid, "error": float(r.average_error) if valid else None,
             "cameras": len(r.cameras)}
 
 
@@ -415,20 +423,25 @@ def solve_steps(clip, target_error=0.5, prune_factor=3.0, min_tracks=24, max_pru
     # handing the user a camera that is quietly wrong.
     cams = _camera(clip).reconstruction.cameras
     coverage = len(cams) / max(1, clip.frame_duration)
-    if res["valid"] and (report["tracks_used"] < 8 or coverage < 0.8):
+    if res["valid"] and (report["tracks_used"] < MIN_BUNDLES or coverage < 0.8):
         report["valid"] = False
         report["reason"] = "degenerate"
-        report["message"] = (f"Only {report['tracks_used']} tracks and {coverage:.0%} of frames solved; "
-                             "the result can't be trusted.")
+        report["message"] = (f"Only {report['tracks_used']} tracks and {coverage:.0%} of the frames could "
+                             "be placed. The tracker needs still, detailed things in view: blur, "
+                             "darkness, plain walls or people filling the frame stop it. Mask what "
+                             "moves and track again, or use a sharper, steadier shot.")
     elif res["valid"] and res["error"] > max_error * max(1.0, clip.size[1] / 1080):
         # max_error is at 1080p, the scale the quality rating uses: 6 px on 4K is 3 px on HD.
         report["valid"] = False
         report["reason"] = "high_error"
-        report["message"] = (f"The best solve misses its tracks by {res['error']:.1f} px on average; "
-                             "the camera can't be trusted. Check the focal length and sensor width, "
-                             "or mask moving objects.")
+        report["message"] = (f"The best solve misses its tracks by {res['error']:.1f} px on average, too "
+                             "much to trust. Mask anything that moves on its own (people, cars, "
+                             "reflections) and track again. If you know the lens, enter it.")
     elif not res["valid"]:
         report["reason"] = "solve_failed"
+        report["message"] = ("Blender couldn't build a camera from these tracks. The camera has to "
+                             "move a little, not only turn on the spot. Mask anything that moves and "
+                             "track again; if you know the lens, enter it.")
     elif res["error"] > target_error:
         report["reason"] = "above_target"
     for name, r in steps:

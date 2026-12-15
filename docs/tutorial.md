@@ -27,7 +27,8 @@ help it a lot when you film:
   a scene, or circling it, shows depth. Turning on the spot (a pan) shows none, and
   a straight push-in shows little.
 - **Keep the scene still.** People, cars, water, trees in the wind and screens confuse
-  the tracking if they fill much of the frame. A few passers-by are fine.
+  the tracking if they fill much of the frame. A few passers-by are fine, and you can
+  mask the rest ([section 4](#mask-things-that-move)).
 - **Show texture.** Floors with tiles, gravel, grass, furniture and edges track well.
   A blank white wall or a clear sky has nothing to follow.
 - **Avoid blur.** Use a fast shutter if you can, and move smoothly.
@@ -86,6 +87,28 @@ When it's done, the panel shows one line with the result:
 
 If something needs your attention, a warning appears under the result in plain words.
 [When things go wrong](#when-things-go-wrong) explains each one.
+
+### Mask things that move
+
+People walking through, cars, a screen or water move on their own, and tracks on them
+pull the camera off. A mask tells AutoSolve to leave them alone. Draw it before
+tracking, or when a warning tells you to.
+
+1. Click **Mask Moving Things**. The clip editor switches to mask mode and the panel
+   shows how to draw.
+2. Go to a frame where the thing is in view. Press **Shift+A** and add a **Square** or
+   **Circle**, then **G** to move it over the thing and **S** to scale it. Leave a little
+   room around it. (Or **Ctrl+click** point by point to draw an outline.)
+3. If the thing moves, press **I** to keep the shape on this frame. Go to another frame,
+   press **A** to select the shape, move it with **G** and press **I** again. In between,
+   the shape follows by itself. A key every half second or so is plenty for walking
+   people.
+4. Click **Done**. The panel shows **Masked: 1 shape** (the pencil edits it again, **×**
+   stops using it).
+5. Click **Auto-Track & Solve** (or **Track Again** under **More**).
+
+Masking can't help when moving things cover most of the frame for a while: then too
+little is left to track.
 
 ### If you know your lens
 
@@ -218,23 +241,30 @@ object, for example.
 AutoSolve tells you when it can't be sure. These are the messages you can see, and what
 to do about each.
 
+Each message comes with the buttons that fix it, right under the text.
+
 **"This camera move can't reveal the lens, so … mm was assumed"**
 The shot is a push-in, a pan or a slow slide on a long lens. Play it back after
-Create 3D Scene: if the cube stays put, you're fine. If it slides, enter your lens
-under **Lens** ([see above](#if-you-know-your-lens)) and click **Track Again**.
+Create 3D Scene: if the cube stays put, you're fine. If it slides, enter your lens in
+the message (for phones: about 24-26 mm, 13 mm on the ultra-wide, with sensor 36 mm)
+and click **Solve With This Lens**.
 
-**"The solve misses its tracks by … px on average, which is high"**
-The result may drift. Usual causes:
-- things moving in the shot (people, cars, water, reflections): cut the video to a part
-  without them in a video editor, or delete their tracks in the clip editor and click
-  **Solve These Tracks**;
-- a wrong lens: enter it under **Lens** and track again.
+**"The camera may drift: the solve misses its tracks by … px"**
+Usually something in the shot moves on its own: people, cars, water, reflections.
+Click **Mask Moving Things**, mask it ([see above](#mask-things-that-move)) and click
+**Track Again**.
 
 **"No reliable solve"**
-Not enough of the shot could be tracked, or the camera didn't move enough. Try a longer
-part of the shot with more sideways movement, or check the tips in
-[section 1](#1-film-a-shot-that-tracks-well). Your tracks and camera are put back as
-they were.
+The message says why, and what to try:
+- *only … tracks and …% of the frames could be placed*: the tracker ran out of still,
+  detailed things to follow (blur, darkness, plain walls, people filling the frame).
+  Mask what moves and track again, or use a sharper, steadier shot;
+- *the best solve misses its tracks by … px*: mask what moves and track again, and
+  enter your lens if you know it;
+- *Blender couldn't build a camera*: the camera has to move a little, not only turn
+  on the spot. Mask what moves; enter your lens if you know it.
+
+Your tracks and camera are put back as they were.
 
 **"Decoded … frames but Blender shows …"**
 The video has a variable frame rate, common on phones. Convert it to a constant frame

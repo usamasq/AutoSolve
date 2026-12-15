@@ -44,7 +44,30 @@ class Cancelled(Exception):
     pass
 
 
-def _track_worker(reader, state):
+def mask_for(context):
+    """The mask to keep the tracker out of: AutoSolve's, else the Clip Editor's. None if
+    there is none or it has no shapes."""
+    from .masks import shape_count
+    settings = _settings(context)
+    mask = getattr(settings, "mask", None)
+    if mask is None:
+        space = getattr(context, "space_data", None)
+        mask = getattr(space, "mask", None) if getattr(space, "type", "") == "CLIP_EDITOR" else None
+    return mask if mask is not None and shape_count(mask) else None
+
+
+def _excluder(context, clip, reader):
+    """masks.Excluder for the clip's mask, or None. Main thread (reads the mask)."""
+    from . import masks
+    mask = mask_for(context)
+    if mask is None:
+        return None
+    per_frame = masks.outlines(mask, clip, context.scene, reader.start,
+                               reader.count if reader.count is not None else reader.total)
+    return masks.Excluder(per_frame, reader.width, reader.height, reader.scale)
+
+
+def _track_worker(reader, state, exclude=None):
     """Runs off the main thread: no bpy calls. Stops at the next frame once state['cancel'] is set."""
     try:
         from .backends import lk
@@ -53,7 +76,7 @@ def _track_worker(reader, state):
             if state.get("cancel"):
                 raise Cancelled
             state["progress"], state["message"] = p, msg
-        ts = lk.track(reader, progress=progress)
+        ts = lk.track(reader, progress=progress, exclude=exclude)
         state["message"] = "Rejecting tracks that don't fit a rigid scene..."
         ts = filters.best_tracks(filters.epipolar_filter(ts), max_tracks=160)
         if state.get("cancel"):
@@ -67,22 +90,28 @@ def _track_worker(reader, state):
 
 def _show_result(op, context, clip, rep, n, t0, fail_tail=""):
     """Tell the user how the solve went: the panel's summary and warning, and a report."""
-    warning = ""
+    warning, steps = "", []
     loose_px = 1.0 * max(1.0, clip.size[1] / 1080)  # 1 px at 1080p, scaled with resolution
     if rep["valid"] and rep["error"] > loose_px:
-        warning = (f"The solve misses its tracks by {rep['error']:.2f} px on average, which is high: "
-                   "the camera may drift. Moving objects, reflections or a wrong focal length are "
-                   "the usual causes. ")
+        warning = (f"The camera may drift: the solve misses its tracks by {rep['error']:.2f} px. "
+                   "Usually something in the shot moves on its own (people, cars, reflections): "
+                   "mask it and track again. ")
+        steps.append("mask")
     if rep["valid"] and rep.get("focal") == "ambiguous":
         warning += (f"This camera move can't reveal the lens, so "
-                    f"{clip.tracking.camera.focal_length:.0f} mm was assumed. If 3D objects look "
-                    "wrong in the shot, enter your lens below and track again.")
+                    f"{clip.tracking.camera.focal_length:.0f} mm was assumed. If 3D objects slide or "
+                    "look the wrong size, enter your lens and solve again. Phones: about 24-26 mm "
+                    "(ultra-wide 13 mm) with sensor 36 mm.")
+        steps.append("lens")
     elif not rep["valid"]:
         warning = rep.get("message", "") or "No reliable solve."
+        steps = {"degenerate": ["mask"], "high_error": ["mask", "lens"],
+                 "solve_failed": ["mask", "lens"]}.get(rep.get("reason"), [])
     settings = _settings(context)
     if settings:
         settings.has_solve = bool(rep["valid"])
         settings.solve_warning = warning
+        settings.next_steps = ",".join(steps)
         settings.report_tracks_used = rep.get("tracks_used", 0) if rep["valid"] else 0
         settings.report_tracks_written = n
         settings.report_error = rep["error"] if rep["valid"] else 0.0
@@ -224,9 +253,16 @@ class AUTOSOLVE_OT_solve_tracks(_Modal, Operator):
         from .snapshot import camera_object
         return len(camera_object(clip)[1].tracks) >= 8
 
+    use_lens: bpy.props.BoolProperty(
+        name="Use This Lens", default=False, options={"SKIP_SAVE"},
+        description="Solve with the focal length and sensor width as entered, without measuring")
+
     def _start(self, context):
         from .snapshot import TrackSnapshot, camera_object
         clip = context.edit_movieclip
+        settings = _settings(context)
+        if self.use_lens and settings:
+            settings.focal_known = True
         _sync_scene_to_clip(context.scene, clip)
         self.t0 = time.time()
         self.timer = None
@@ -303,6 +339,12 @@ class AUTOSOLVE_OT_core_track_solve(_Modal, Operator):
         except (IOError, OSError) as e:
             self.report({"ERROR"}, f"Can't read the footage: {e}")
             return {"CANCELLED"}
+        try:
+            exclude = _excluder(context, clip, reader)
+        except Exception as e:
+            self.report({"ERROR"}, f"Can't read the mask ({type(e).__name__}: {e}); nothing was changed")
+            return {"CANCELLED"}
+        self.masked = exclude is not None
         self.clip_name = clip.name
         self.expected = (reader.start, reader.count)  # the clip frames the footage covers
         self.t0 = time.time()
@@ -311,7 +353,7 @@ class AUTOSOLVE_OT_core_track_solve(_Modal, Operator):
         self._begin_modal(context)
         self.state = {"progress": 0.0, "message": "Starting..."}
         _job["state"] = self.state
-        self.thread = threading.Thread(target=_track_worker, args=(reader, self.state), daemon=True)
+        self.thread = threading.Thread(target=_track_worker, args=(reader, self.state, exclude), daemon=True)
         self.thread.start()
         _status(self, context, self.state["message"], 0.0)
         return {"RUNNING_MODAL"}

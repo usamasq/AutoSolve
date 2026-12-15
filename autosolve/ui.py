@@ -106,23 +106,61 @@ def _draw_result(layout, context):
                        f"{settings.report_tracks_used} tracks", icon='BLANK1')
 
 
-def _draw_message(layout, context):
-    """What the last Auto-Track & Solve wants the user to know, with the fix in reach."""
+def _draw_message(layout, context, in_track_step=False):
+    """What the last Auto-Track & Solve wants the user to know, with the fix right under
+    it: the mask button, the lens fields, and the button that tries again."""
     settings = context.scene.autosolve
     if not settings.solve_warning:
         return
+    steps = set(filter(None, settings.next_steps.split(",")))
     box = layout.box()
     col = box.column(align=True)
     col.alert = not settings.has_solve
     for i, line in enumerate(_wrap(settings.solve_warning, 38)):
         col.label(text=line, icon='ERROR' if i == 0 else 'BLANK1')
-    if settings.has_solve and settings.report_focal_status == "ambiguous":
-        # Only ask for the lens when the shot couldn't measure it.
-        cam = context.edit_movieclip.tracking.camera
+    clip = context.edit_movieclip
+    if "lens" in steps:
+        cam = clip.tracking.camera
         row = box.row(align=True)
         row.prop(cam, "focal_length", text="Focal")
         row.prop(cam, "sensor_width", text="Sensor")
-        box.prop(settings, "focal_known", text="Use this lens")
+    if "mask" in steps:
+        _draw_mask(box, context)
+    if in_track_step:
+        return  # Auto-Track & Solve is the big button right above
+    if "mask" in steps:
+        box.operator("autosolve.core_track_solve", text="Track Again", icon='FILE_REFRESH')
+    elif "lens" in steps:
+        # The tracks are fine; only the lens changes: solving them again is enough.
+        box.operator("autosolve.solve_tracks", text="Solve With This Lens", icon='FILE_REFRESH').use_lens = True
+
+
+MASK_HINT = ("Shift+A: add a square or circle", "Ctrl+click: draw an outline",
+             "G moves it, S scales it", "It moves? Press I here, go to",
+             "another frame, move it, press I")
+
+
+def _draw_mask(layout, context):
+    """Masking: the button, the how-to while drawing, or the mask in use."""
+    from .core.ui_preview import mask_for
+    from .core.masks import shape_count
+    space = getattr(context, "space_data", None)
+    if getattr(space, "type", "") == 'CLIP_EDITOR' and space.mode == 'MASK':
+        box = layout.box()
+        col = box.column(align=True)
+        for i, line in enumerate(MASK_HINT):
+            col.label(text=line, icon='MOD_MASK' if i == 0 else 'BLANK1')
+        box.operator("autosolve.mask_done", text="Done", icon='CHECKMARK')
+        return
+    mask = mask_for(context)
+    if mask is None:
+        layout.operator("autosolve.mask_edit", text="Mask Moving Things", icon='MOD_MASK')
+        return
+    n = shape_count(mask)
+    row = layout.row(align=True)
+    row.label(text=f"Masked: {n} shape{'s' if n != 1 else ''}", icon='MOD_MASK')
+    row.operator("autosolve.mask_edit", text="", icon='GREASEPENCIL')
+    row.operator("autosolve.mask_clear", text="", icon='X')
 
 
 def draw_scene_tools(layout, context):
@@ -193,7 +231,9 @@ class AUTOSOLVE_PT_main_panel(Panel):
             if len(clip.tracking.tracks) > 0:
                 # The user's own tracks, or kept from a failed run.
                 layout.operator("autosolve.solve_tracks", text="Solve These Tracks", icon='CAMERA_DATA')
-            _draw_message(layout, context)
+            if "mask" not in settings.next_steps or not settings.solve_warning:
+                _draw_mask(layout, context)
+            _draw_message(layout, context, in_track_step=True)
             return
 
         _draw_result(layout, context)
@@ -257,6 +297,7 @@ class AUTOSOLVE_PT_more(Panel):
             col.prop(settings, "track_smooth_factor", text="Smoothing", slider=True)
             col.operator("autosolve.smooth_tracks", text="Reduce Jitter", icon='MOD_SMOOTH')
             layout.operator("autosolve.setup_scene", text="Create 3D Scene Again", icon='FILE_REFRESH')
+        _draw_mask(layout, context)
         layout.operator("autosolve.core_track_solve", text="Track Again", icon='FILE_REFRESH')
 
 

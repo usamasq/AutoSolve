@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Usama Bin Shahid
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""The steps after Auto-Track & Solve: Create 3D Scene, Reduce Jitter."""
+"""Masking before Auto-Track & Solve; the steps after it: Create 3D Scene, Reduce Jitter."""
 
 import bpy
 from bpy.types import Operator
@@ -94,7 +94,71 @@ class AUTOSOLVE_OT_smooth_tracks(Operator):
         return {'FINISHED'}
 
 
-classes = (AUTOSOLVE_OT_setup_scene, AUTOSOLVE_OT_smooth_tracks)
+def _clip_space(context):
+    space = getattr(context, "space_data", None)
+    return space if getattr(space, "type", "") == "CLIP_EDITOR" else None
+
+
+class AUTOSOLVE_OT_mask_edit(Operator):
+    bl_idname = "autosolve.mask_edit"
+    bl_label = "Mask Moving Things"
+    bl_description = ("Draw around people, cars and anything else that moves on its own, and "
+                      "Auto-Track & Solve leaves them alone. Opens the Clip Editor's mask mode")
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        return getattr(context, "edit_movieclip", None) is not None and _clip_space(context) is not None
+
+    def execute(self, context):
+        settings, space = context.scene.autosolve, _clip_space(context)
+        mask = settings.mask or space.mask
+        if mask is None:
+            mask = bpy.data.masks.new(name="AutoSolve mask")
+            mask.layers.active = mask.layers.new(name="Moving things")
+        settings.mask = mask
+        space.mask = mask
+        space.mode = 'MASK'
+        space.show_mask_overlay = True
+        self.report({'INFO'}, "Shift+A adds a shape, Ctrl+click draws one. Then Done")
+        return {'FINISHED'}
+
+
+class AUTOSOLVE_OT_mask_done(Operator):
+    bl_idname = "autosolve.mask_done"
+    bl_label = "Done"
+    bl_description = "Leave mask mode. Auto-Track & Solve uses the mask from now on"
+    bl_options = {'REGISTER'}
+
+    @classmethod
+    def poll(cls, context):
+        space = _clip_space(context)
+        return space is not None and space.mode == 'MASK'
+
+    def execute(self, context):
+        _clip_space(context).mode = 'TRACKING'
+        return {'FINISHED'}
+
+
+class AUTOSOLVE_OT_mask_clear(Operator):
+    bl_idname = "autosolve.mask_clear"
+    bl_label = "Track Without the Mask"
+    bl_description = ("Auto-Track & Solve uses the whole frame again. The mask stays in the file "
+                      "(Blender's mask list), so you can pick it again in mask mode")
+    bl_options = {'REGISTER', 'UNDO'}
+
+    def execute(self, context):
+        settings, space = context.scene.autosolve, _clip_space(context)
+        if space is not None and space.mask is not None and space.mask == settings.mask:
+            space.mask = None
+        elif space is not None and settings.mask is None:
+            space.mask = None  # the Clip Editor's own mask was the one in use
+        settings.mask = None
+        return {'FINISHED'}
+
+
+classes = (AUTOSOLVE_OT_setup_scene, AUTOSOLVE_OT_smooth_tracks,
+           AUTOSOLVE_OT_mask_edit, AUTOSOLVE_OT_mask_done, AUTOSOLVE_OT_mask_clear)
 
 
 def register():

@@ -35,7 +35,7 @@ Render a test shot with a known camera, then run a test on it:
 
 CI runs these on every push, on Windows, macOS and Linux with Blender 5.2 and 5.3:
 `test_addon`, `test_core`, `test_nondestructive`, `test_solve_checks`, `test_ui`,
-`test_scene`, `test_preview_operator` and `test_place`, plus `test_frames` on Linux.
+`test_scene`, `test_preview_operator`, `test_place` and `test_masks`, plus `test_frames` on Linux.
 
 ## Benchmark
 
@@ -53,6 +53,11 @@ not lose a usable shot, and should never add a wrong solve without a warning.
 To check other sizes: `AUTOSOLVE_SHOT_SIZE=3840x2160` makes `gen_shots.py` render at
 that size (slow: about an hour a shot at 4K), and `AUTOSOLVE_MAX_SIDE` sets the size
 `bench.py` and `real_check.py` track at (default 1920, as the add-on; `0` = full size).
+
+To check masking: `tools/shot_masks.py -- shots [--every N]` writes `<shot>_mask.json`
+for the shots with moving objects (boxes around each, from the true camera), and
+`AUTOSOLVE_USE_MASKS=1` makes `bench.py` track with them. `real_check.py` takes boxes
+drawn by hand the same way in `AUTOSOLVE_MASK=boxes.json`.
 
 ## Build the packages
 

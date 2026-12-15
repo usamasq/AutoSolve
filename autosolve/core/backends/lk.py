@@ -10,7 +10,10 @@ from ..tracks import TrackSet
 
 
 def track(reader, grid=(8, 5), per_cell=6, min_distance=12, quality=0.005,
-          win=21, levels=4, fb_max=0.8, progress=None):
+          win=21, levels=4, fb_max=0.8, progress=None, exclude=None):
+    """exclude(t) -> uint8 image at tracking size, 255 where tracking is not allowed
+    (masks, see masks.Excluder), or None. No new tracks start there, and a track that
+    goes in ends."""
     import cv2
     W, H = reader.width, reader.height
     lk = dict(winSize=(win, win), maxLevel=levels,
@@ -26,9 +29,9 @@ def track(reader, grid=(8, 5), per_cell=6, min_distance=12, quality=0.005,
     def cell_of(p):
         return min(int(p[0] // cw), gx - 1), min(int(p[1] // ch), gy - 1)
 
-    def replenish(img, t):
+    def replenish(img, t, ex):
         counts = np.zeros((gx, gy), int)
-        mask = np.full((H, W), 255, np.uint8)
+        mask = np.full((H, W), 255, np.uint8) if ex is None else 255 - ex
         for k in active:
             x, y = pos[k][t]
             counts[cell_of((x, y))] += 1
@@ -53,8 +56,9 @@ def track(reader, grid=(8, 5), per_cell=6, min_distance=12, quality=0.005,
 
     for t_idx, img in reader:
         t = T
+        ex = exclude(t) if exclude else None
         if prev is None:
-            replenish(img, t)
+            replenish(img, t, ex)
         elif active:
             p0 = np.array([pos[k][t - 1] for k in active], np.float32).reshape(-1, 1, 2)
             p1, st, _ = cv2.calcOpticalFlowPyrLK(prev, img, p0, None, **lk)
@@ -64,13 +68,16 @@ def track(reader, grid=(8, 5), per_cell=6, min_distance=12, quality=0.005,
             p1 = p1.reshape(-1, 2)
             inside = (p1[:, 0] > 2) & (p1[:, 1] > 2) & (p1[:, 0] < W - 3) & (p1[:, 1] < H - 3)
             ok &= inside
+            if ex is not None:
+                ix = np.clip(p1[:, 0].astype(int), 0, W - 1); iy = np.clip(p1[:, 1].astype(int), 0, H - 1)
+                ok &= ex[iy, ix] == 0
             new_active = []
             for k, good, p in zip(active, ok, p1):
                 if good:
                     pos[k][t] = (float(p[0]), float(p[1]))
                     new_active.append(k)
             active[:] = new_active
-            replenish(img, t)
+            replenish(img, t, ex)
         prev = img
         T += 1
         if progress and n_total:

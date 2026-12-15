@@ -47,10 +47,10 @@ class Layout:
         return types.SimpleNamespace()
 
 
-def draw_all(clip, label):
+def draw_all(clip, label, space=None):
     drawn.clear()
     ctx = types.SimpleNamespace(edit_movieclip=clip, scene=bpy.context.scene,
-                                view_layer=bpy.context.view_layer, area=None)
+                                view_layer=bpy.context.view_layer, area=None, space_data=space)
     for cls in ui.classes:
         if hasattr(cls, "poll") and not cls.poll(ctx):
             continue
@@ -72,15 +72,59 @@ assert "<autosolve.core_track_solve>" in items
 assert "[focal_length]" not in items[:items.index("<autosolve.core_track_solve>") + 1], \
     "the lens must not be in the main flow"
 
+# Masking: the button, the how-to while in mask mode, then the mask in use. The buttons
+# work in a real Clip Editor.
+assert "<autosolve.mask_edit>" in items
+blender_ctx = importlib.import_module(addon.__name__ + ".autosolve.core.blender_ctx")
+with blender_ctx.clip_editor(clip):
+    space = bpy.context.space_data
+    assert bpy.ops.autosolve.mask_edit() == {"FINISHED"}
+    assert space.mode == "MASK" and space.mask == settings.mask is not None
+    items = draw_all(clip, "drawing a mask", space)
+    assert "<autosolve.mask_done>" in items and ui.MASK_HINT[0] in items, items
+    assert bpy.ops.mask.primitive_circle_add() == {"FINISHED"}
+    assert bpy.ops.autosolve.mask_done() == {"FINISHED"} and space.mode == "TRACKING"
+    items = draw_all(clip, "masked", space)
+    assert "Masked: 1 shape" in items and "<autosolve.mask_clear>" in items, items
+    mask = settings.mask
+    assert bpy.ops.autosolve.mask_edit() == {"FINISHED"} and settings.mask == mask  # edits, no new mask
+    bpy.ops.autosolve.mask_done()
+    assert bpy.ops.autosolve.mask_clear() == {"FINISHED"}
+    assert settings.mask is None and space.mask is None
+    items = draw_all(clip, "mask cleared", space)
+    assert "<autosolve.mask_edit>" in items and not any(t.startswith("Masked") for t in items), items
+
 # A solve whose focal length couldn't be measured: the lens is asked for right there.
 settings.has_solve = True
 settings.solve_warning = "This camera move can't reveal the lens, so 35 mm was assumed."
 settings.report_focal_status = "ambiguous"
 settings.report_tracks_used, settings.report_tracks_written, settings.report_error = 140, 160, 0.4
 settings.report_focal_mm = 35.0
+settings.next_steps = "lens"
 items = draw_all(clip, "ambiguous focal")
 i = items.index(next(t for t in items if t.startswith("This camera move")))
 assert "[focal_length]" in items[i:i + 6], items[i:i + 6]
+
+# Every result names its fix and puts the button for it in the message. _show_result
+# picks them; the panel draws them, each once.
+op = types.SimpleNamespace(report=lambda *a: None)
+def result(rep):
+    U._show_result(op, bpy.context, clip, rep, 160, 0.0)
+    return settings.next_steps, settings.solve_warning
+for rep, want in (({"valid": False, "reason": "degenerate", "error": 0, "message": "Only 9 tracks..."}, "mask"),
+                  ({"valid": False, "reason": "high_error", "error": 0, "message": "misses..."}, "mask,lens"),
+                  ({"valid": False, "reason": "solve_failed", "error": 0, "message": "couldn't..."}, "mask,lens"),
+                  ({"valid": True, "error": 1.6, "focal": "measured", "tracks_used": 90}, "mask"),
+                  ({"valid": True, "error": 0.3, "focal": "ambiguous", "tracks_used": 90}, "lens"),
+                  ({"valid": True, "error": 0.3, "focal": "measured", "tracks_used": 90}, "")):
+    steps, text = result(rep)
+    assert steps == want and bool(text) == bool(want), (rep, steps, text)
+result({"valid": False, "reason": "high_error", "error": 0, "message": "misses..."})
+items = draw_all(clip, "failed: mask and lens")
+assert items.count("<autosolve.mask_edit>") == 1 and "[focal_length]" in items, items
+assert "<autosolve.core_track_solve>" in items  # the big button; no second Track Again
+assert items.count("<autosolve.core_track_solve>") == 1, items
+result({"valid": True, "error": 0.3, "focal": "ambiguous", "tracks_used": 90})
 
 # A real solve: Step 2 shows the solve summary.
 tracks = importlib.import_module(addon.__name__ + ".autosolve.core.tracks")
@@ -97,6 +141,14 @@ rep = solve.auto_solve(clip, log=lambda *a: None)
 assert rep["valid"], rep
 settings.has_solve = True
 settings.solve_warning, settings.report_focal_status = "", rep["focal"]
+# After a solve, the lens fix solves these tracks again with the lens as entered.
+settings.solve_warning, settings.next_steps = "This camera move can't reveal the lens", "lens"
+items = draw_all(clip, "solved, lens unknown")
+assert "<autosolve.solve_tracks>" in items and "[focal_length]" in items, items
+settings.solve_warning, settings.next_steps = "The camera may drift", "mask"
+items = draw_all(clip, "solved, drifts")
+assert "<autosolve.mask_edit>" in items and "<autosolve.core_track_solve>" in items, items
+settings.solve_warning, settings.next_steps = "", ""
 items = draw_all(clip, "after solve")
 print("   " + " | ".join(items))
 assert any(" px" in t for t in items) and "<autosolve.setup_scene>" in items, items
@@ -106,7 +158,6 @@ assert "<autosolve.core_track_solve>" not in items[:items.index("<autosolve.setu
 
 # Scene made: the panel shows the scene tools, with Set Floor in plain sight, and the
 # explanations stay in tooltips (a handful of labels, not paragraphs).
-blender_ctx = importlib.import_module(addon.__name__ + ".autosolve.core.blender_ctx")
 with blender_ctx.clip_editor(clip):
     assert bpy.ops.autosolve.setup_scene() == {"FINISHED"}
 assert ui.get_workflow_phase(types.SimpleNamespace(

@@ -18,6 +18,13 @@ class AutoSolveSettings(PropertyGroup):
         default=False,
     )
 
+    mask: PointerProperty(
+        name="Mask",
+        type=bpy.types.Mask,
+        description="Areas Auto-Track & Solve leaves alone: draw around people, cars and "
+                    "anything else that moves on its own",
+    )
+
     track_smooth_factor: FloatProperty(
         name="Smoothing",
         description="How strongly Reduce Jitter evens out the tracks (0 = none, 1 = heavy)",
@@ -39,6 +46,8 @@ class AutoSolveSettings(PropertyGroup):
     has_solve: BoolProperty(default=False, options={'SKIP_SAVE'})
     solve_warning: StringProperty(description="What to check about the last solve",
                                   default="", options={'SKIP_SAVE'})
+    next_steps: StringProperty(description="What the message offers: 'mask', 'lens', or both",
+                               default="", options={'SKIP_SAVE'})
     report_tracks_written: IntProperty(default=0, options={'SKIP_SAVE'})
     report_tracks_used: IntProperty(default=0, options={'SKIP_SAVE'})
     report_error: FloatProperty(default=0.0, precision=2, options={'SKIP_SAVE'})

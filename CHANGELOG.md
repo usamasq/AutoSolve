@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### New
+- **Mask Moving Things.** Draw around people, cars and anything else that moves with
+  Blender's mask tools (a square, a circle or an outline, animated with I), and
+  Auto-Track & Solve leaves those areas alone. On the benchmark shot with eight moving
+  boxes the camera went from 3.1 degrees off (warned) to 0.2-0.5.
+- **Every warning comes with its fix.** The message names what to do and puts the
+  button under it: the mask, the lens fields with **Solve With This Lens**, or
+  **Track Again**.
+
+### Fixed
+- A solve that placed only a handful of tracks could win the lens search with an
+  error near zero, ending on a nonsense focal length (12 mm on the moving-boxes shot).
+  Such solves now count as failed.
+
 ### Faster
 - **4K tracks 2-3 times faster.** Footage larger than 1920 px is tracked on frames
   scaled to 1920 px, and the tracks are scaled back up. The limits that drop bad

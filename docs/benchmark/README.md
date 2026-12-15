@@ -135,6 +135,33 @@ Known limits, focal length 8-10% off with no warning while the camera path is ri
   measuring again after pruning found a clean dip at 45.9, so the error minimum
   really is there for these tracks. Camera path: 0.4 degrees, 0.3%.
 
+## Masks (2026-12-15)
+
+Mask Moving Things keeps the tracker out of masked areas: no track starts there, and
+one that goes in ends (`core/masks.py`, `backends/lk.py`; each shape grown by 10
+tracking pixels). Measured with `tools/shot_masks.py`, which boxes each moving object
+from the true camera, on every frame or keyed every 6 frames as a user might:
+
+| Shot | No mask | Mask, every frame | Mask, every 6 frames |
+|---|---|---|---|
+| hard_movers | 3.07° (warned), 12 mm (57% off) | **0.23°**, 27.0 mm (3.6%) | **0.47°**, 30.1 mm (7.5%) |
+| phone_people | 0.05°, 24.1 mm (0.3%) | 0.11°, 26.6 mm (10.9%) | 0.06°, 25.1 mm (4.6%) |
+
+phone_people already solved well: its four movers are small and the epipolar filter
+drops their tracks. Masking them also drops the still tracks right around them, and
+the focal length gets worse. Mask when a warning says so, not by default.
+
+The every-frame mask first failed on hard_movers: Blender started from a keyframe pair
+that placed 1 track, with an error near zero, and that won the lens search (the same
+start gave the unmasked run its 12 mm). A solve that places fewer than 8 tracks now
+counts as failed. The full benchmark is unchanged by it (21/23 usable, 1 wrong with no
+warning, every shot within 0.02 degrees).
+
+On the shaky street clip (Pexels 4101528) a rough hand mask, boxes keyed every 9
+frames, brought the error from 2.0 px to 0.70 px on three runs out of three, but only
+62% of the frames could be solved: on frames 9-36 people cover almost the whole
+picture, and once they are masked too little is left. Refused, correctly.
+
 ## 4K (2026-12-15)
 
 Footage over 1920 px is now tracked on frames scaled to 1920 px (`TRACK_MAX_SIDE` in

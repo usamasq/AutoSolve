@@ -101,7 +101,14 @@ def run_core(clip):
     from autosolve.core import ui_preview as U
     state = {}
     side = os.environ.get("AUTOSOLVE_MAX_SIDE", "1920")  # as the add-on does; 0 = full size
-    U._track_worker(reader_for_clip(clip, max_side=int(side) or None), state)
+    reader = reader_for_clip(clip, max_side=int(side) or None)
+    exclude = None
+    box_file = os.path.splitext(bpy.path.abspath(clip.filepath))[0] + "_mask.json"
+    if os.environ.get("AUTOSOLVE_USE_MASKS") and os.path.exists(box_file):  # tools/shot_masks.py
+        import json
+        from autosolve.core.masks import excluder_from_boxes
+        exclude = excluder_from_boxes(json.load(open(box_file)), reader)
+    U._track_worker(reader, state, exclude)
     if "error" in state:
         return {"valid": False, "reason": state["error"]}
     T.write_to_clip(state["result"], clip, prefix="AS", tracking_object=camera_object(clip)[1])

@@ -64,9 +64,9 @@ with no settings changed.</sub>
 
 | You see                            | Do this                                                                 |
 | ---------------------------------- | ----------------------------------------------------------------------- |
-| **"…mm was assumed"**             | The shot can't reveal the lens. Open **Lens**, enter yours, tick **I know the lens**, track again |
-| **"…px on average, which is high"** | Usually people or cars moving. Cut them out of the clip and track again |
-| **"No reliable solve"**            | Use a longer part of the shot, where the camera moves more             |
+| **"…mm was assumed"**             | The shot can't reveal the lens. Enter yours in the message, click **Solve With This Lens** |
+| **"The camera may drift"**         | Usually people or cars moving. **Mask Moving Things**, then **Track Again** |
+| **"No reliable solve"**            | The message says why; mask what moves, or use a part where the camera moves more |
 | **"Decoded … frames but Blender shows …"** | Phone video with a variable frame rate: convert it to a constant one |
 | **"Codec not supported"**          | Convert to H.264 MP4 or an image sequence (PNG, EXR)                    |
 | **The cube floats or tilts**       | Wrong floor picked: click **Set Floor**, then the ground                |
