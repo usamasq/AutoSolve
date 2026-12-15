@@ -83,4 +83,20 @@ kept = F.best_tracks(TrackSet(xy, vis, 960, 540), max_tracks=160)
 per_frame = kept.visible.sum(0)
 print(f"best_tracks: {kept.count} tracks, fewest on a frame {per_frame.min()}")
 assert (per_frame >= np.minimum(30, vis.sum(0))).all(), per_frame  # 30, or all a frame has
+# 4K is tracked on 1920 px frames, so its tracks carry twice the pixel noise in clip
+# pixels. The pixel thresholds scale with it: the same scene at 4K keeps its static
+# tracks and finds its keyframes as at HD.
+assert C.px_unit(960, 540) == 1.0 and C.px_unit(1920, 1080) == 1.0
+assert C.px_unit(3840, 2160) == 2.0 and C.px_unit(2160, 3840) == 2.0
+X = np.c_[rng.uniform(-4, 4, 120), rng.uniform(-2, 2, 120), rng.uniform(6, 20, 120)]
+dolly = np.stack([project(np.eye(3), np.array([0.05 * i, 0, 0])) for i in range(frames)], 1)
+vis = np.ones((len(X), frames), bool)
+for name, s in (("960", 1), ("4K", 4)):
+    w, h = 960 * s, 540 * s  # 0.1 px of noise on the 1920 px frames it is tracked on
+    ts = TrackSet(dolly * s + rng.normal(0, 0.1 * max(1, w / 1920), dolly.shape), vis, w, h)
+    cut = F.epipolar_filter(ts).meta["epipolar_cut"]
+    kf = K.choose(ts)
+    print(f"{name}: epipolar cut {cut} of {len(X)}, keyframes {kf}")
+    assert cut <= len(X) // 3, cut  # unscaled thresholds cut 49 at 4K
+    assert kf is not None and kf[1] - kf[0] >= 10, kf
 print("ALL CORE TESTS PASSED")

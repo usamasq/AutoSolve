@@ -135,6 +135,44 @@ Known limits, focal length 8-10% off with no warning while the camera path is ri
   measuring again after pruning found a clean dip at 45.9, so the error minimum
   really is there for these tracks. Camera path: 0.4 degrees, 0.3%.
 
+## 4K (2026-12-15)
+
+Footage over 1920 px is now tracked on frames scaled to 1920 px (`TRACK_MAX_SIDE` in
+`core/coords.py`). The pixel limits for cutting tracks (epipolar 1 px) and picking
+keyframes (fit 1-2 px, parallax 1 px) are scaled with it, so they stay in tracking
+pixels: without that, 4K tracks with twice the clip-pixel noise lost more than twice
+as many points (`tests/test_core.py`).
+
+Four shots rendered at 3840x2160 (`AUTOSOLVE_SHOT_SIZE`; about an hour a shot here),
+each tracked three ways (`AUTOSOLVE_MAX_SIDE`): rotation error / focal error / total
+seconds.
+
+| Shot | Full 4K (0.3.0) | 1920, limits unscaled | 1920, scaled (now) |
+|---|---|---|---|
+| clean_dolly | 0.12° / 1.0% / 10.8 s | 0.09° / 0.5% / 8.5 s | 0.05° / 0.0% / 8.3 s |
+| clean_orbit | 0.14° / 0.6% / 12.1 s | 0.16° / 2.0% / 8.3 s | 0.00° / 0.4% / 9.2 s |
+| phone_walk | 0.04° / 1.5% / 9.3 s | 0.03° / 5.0% / 5.0 s | 0.03° / 0.7% / 4.6 s |
+| drone_forward | 0.06° / 2.5% / 13.1 s | 0.10° / 6.2% / 7.7 s | 0.08° / 5.7% / 8.7 s |
+
+Error in pixels is reported in 4K pixels, about twice the HD figure for the same
+fit; the rating and the warnings already judge it at 1080p.
+
+drone_forward reads 21.2 mm against 20: the known limit above (21.6 mm at 960 px),
+which full-size tracking avoids at 4K. No warning, camera path right.
+
+Real 4K clips from Pexels, tracking seconds / solve:
+
+| Clip | Full 4K | 1920, scaled (now) |
+|---|---|---|
+| 7347885 interior | 24.5 s / 0.33 px, 26.6 mm | 9.9 s / 0.32 px, 25.9 mm |
+| 38834555 path | 10.2 s / 19.4 mm, ambiguous | 5.5 s / 0.18 px, 29.6 mm measured |
+| 27684883 park road | 24.5 s / 0.49 px, 18.2 mm | 12.8 s / 1.29 px (0.65 at 1080p), 18.4 mm |
+| 5921059 dash cam | 37.4 s / refused | 11.6 s / refused |
+
+The 1080p files of the same clips measure 26.1, 31.4 and 19.0 mm. With the limits
+unscaled the park road read 27-28 mm on three runs; scaling them brought it back to
+18.4. Solve time is not tracking time and varies with the tracks (25-112 s here).
+
 ## History
 
 The first baseline (commit 5718b68) aligned solves to the truth by camera position

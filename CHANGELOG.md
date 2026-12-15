@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Faster
+- **4K tracks 2-3 times faster.** Footage larger than 1920 px is tracked on frames
+  scaled to 1920 px, and the tracks are scaled back up. The limits that drop bad
+  tracks and pick keyframes are in tracking pixels, so they mean the same at every
+  size. On real 4K clips tracking took 6-13 s instead of 10-37 s, and the solves
+  matched or beat tracking at full size (docs/benchmark).
+
 ## 0.3.0 (2026-12-14)
 
 A rebuild around one rule: everything runs inside Blender. Requires Blender 5.2 or

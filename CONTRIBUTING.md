@@ -50,6 +50,10 @@ shots with known cameras (run it with no shot names for all of them), and
 Compare with the numbers in [docs/benchmark](docs/benchmark/README.md). A change should
 not lose a usable shot, and should never add a wrong solve without a warning.
 
+To check other sizes: `AUTOSOLVE_SHOT_SIZE=3840x2160` makes `gen_shots.py` render at
+that size (slow: about an hour a shot at 4K), and `AUTOSOLVE_MAX_SIDE` sets the size
+`bench.py` and `real_check.py` track at (default 1920, as the add-on; `0` = full size).
+
 ## Build the packages
 
 ```bash
