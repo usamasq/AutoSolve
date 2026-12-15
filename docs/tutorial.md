@@ -99,8 +99,8 @@ through the shot.
 2. Go to any frame where the thing is in view. Press **Shift+A** and add a **Square**
    or **Circle**, then **G** to move it over the thing and **S** to scale it. Leave a
    little room around it. (Or **Ctrl+click** point by point to draw an outline.)
-3. Another moving thing? Click **Add Another**, go to a frame where it's in view and
-   draw around it the same way.
+3. Another moving thing? Go to a frame where it's in view and draw around it the same
+   way. Each shape remembers the frame you drew it on.
 4. Click **Done**. The panel shows **Masked: 2 things, followed** (the pencil edits
    them, **×** stops using the mask).
 5. Click **Auto-Track & Solve** (or **Track Again** under **More**).
@@ -110,10 +110,10 @@ moves and grows or shrinks with the thing, and ends where the thing leaves the p
 Something that stands still in the scene keeps its place in the scene. A shape that
 stays put on screen (a logo, a car's dashboard) stays put.
 
-If following goes wrong on part of the shot, correct it: on a frame where it's off,
-select the shape (**A**), move it over the thing and press **I**. Press **I** on the frame
-you drew it on too. Between your keys the shape goes where you put it; beyond them,
-AutoSolve follows on from the first and the last.
+If following goes wrong on part of the shot, go to a frame where it's off and move the
+shape back over the thing: it is then followed from that frame instead. To pin it on
+several frames, press **I** on each (after selecting the shape with **A**): between
+your keys the shape goes where you put it, and beyond them AutoSolve follows on.
 
 Masking can't help when moving things cover most of the frame for a while: then too
 little is left to track.

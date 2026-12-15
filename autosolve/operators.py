@@ -115,7 +115,7 @@ class AUTOSOLVE_OT_mask_edit(Operator):
         mask = settings.mask or space.mask
         if mask is None:
             mask = bpy.data.masks.new(name="AutoSolve mask")
-            mask.layers.active = mask.layers.new(name="Thing 1")
+            mask.layers.active = mask.layers.new(name="Moving things")
         settings.mask = mask
         space.mask = mask
         space.mode = 'MASK'
@@ -124,43 +124,11 @@ class AUTOSOLVE_OT_mask_edit(Operator):
         return {'FINISHED'}
 
 
-def _keep_frame(context):
-    """The active layer's shapes were drawn on this frame: remember it (masks.plan
-    follows them from there)."""
-    from .core.masks import set_anchor
-    space = _clip_space(context)
-    mask = space.mask if space else None
-    layer = mask.layers.active if mask else None
-    if layer is not None and any(len(s.points) >= 3 for s in layer.splines):
-        set_anchor(mask, layer, context.scene.frame_current)
-    return mask
-
-
-class AUTOSOLVE_OT_mask_add_thing(Operator):
-    bl_idname = "autosolve.mask_add_thing"
-    bl_label = "Add Another"
-    bl_description = ("Keep this shape on this frame and start a new one: go to a frame where the "
-                      "next thing is in view and draw around it. AutoSolve follows each from the "
-                      "frame it was drawn on")
-    bl_options = {'REGISTER', 'UNDO'}
-
-    @classmethod
-    def poll(cls, context):
-        space = _clip_space(context)
-        return space is not None and space.mode == 'MASK' and space.mask is not None
-
-    def execute(self, context):
-        mask = _keep_frame(context)
-        layer = mask.layers.new(name=f"Thing {len(mask.layers) + 1}")
-        mask.layers.active = layer
-        return {'FINISHED'}
-
-
 class AUTOSOLVE_OT_mask_done(Operator):
     bl_idname = "autosolve.mask_done"
     bl_label = "Done"
     bl_description = ("Leave mask mode. Auto-Track & Solve uses the mask from now on, following each "
-                      "shape from the frame it was drawn on")
+                      "shape from the frame it was drawn or last moved on")
     bl_options = {'REGISTER'}
 
     @classmethod
@@ -169,7 +137,6 @@ class AUTOSOLVE_OT_mask_done(Operator):
         return space is not None and space.mode == 'MASK'
 
     def execute(self, context):
-        _keep_frame(context)
         _clip_space(context).mode = 'TRACKING'
         return {'FINISHED'}
 
@@ -192,8 +159,7 @@ class AUTOSOLVE_OT_mask_clear(Operator):
 
 
 classes = (AUTOSOLVE_OT_setup_scene, AUTOSOLVE_OT_smooth_tracks,
-           AUTOSOLVE_OT_mask_edit, AUTOSOLVE_OT_mask_add_thing, AUTOSOLVE_OT_mask_done,
-           AUTOSOLVE_OT_mask_clear)
+           AUTOSOLVE_OT_mask_edit, AUTOSOLVE_OT_mask_done, AUTOSOLVE_OT_mask_clear)
 
 
 def register():

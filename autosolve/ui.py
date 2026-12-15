@@ -135,9 +135,9 @@ def _draw_message(layout, context, in_track_step=False):
         box.operator("autosolve.solve_tracks", text="Solve With This Lens", icon='FILE_REFRESH').use_lens = True
 
 
-MASK_HINT = ("Go to a frame where it's in view", "Shift+A: add a square or circle",
+MASK_HINT = ("On a frame where it's in view:", "Shift+A: add a square or circle",
              "(or Ctrl+click an outline)", "G moves it, S scales it",
-             "AutoSolve follows it through", "the shot from this frame")
+             "Each shape is followed through", "the shot from where you drew it")
 
 
 def _draw_mask(layout, context):
@@ -150,9 +150,7 @@ def _draw_mask(layout, context):
         col = box.column(align=True)
         for i, line in enumerate(MASK_HINT):
             col.label(text=line, icon='MOD_MASK' if i == 0 else 'BLANK1')
-        row = box.row(align=True)
-        row.operator("autosolve.mask_add_thing", text="Add Another", icon='ADD')
-        row.operator("autosolve.mask_done", text="Done", icon='CHECKMARK')
+        box.operator("autosolve.mask_done", text="Done", icon='CHECKMARK')
         return
     mask = mask_for(context)
     if mask is None:

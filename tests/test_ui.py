@@ -82,16 +82,32 @@ with blender_ctx.clip_editor(clip):
     assert space.mode == "MASK" and space.mask == settings.mask is not None
     items = draw_all(clip, "drawing a mask", space)
     assert "<autosolve.mask_done>" in items and ui.MASK_HINT[0] in items, items
+    # Each shape gets the frame it is drawn on, whatever is clicked when. Blender's UI
+    # updates after every operator; headless, view_layer.update() stands in for it.
+    sc = bpy.context.scene
+    frames = lambda: [list(v) for v in settings.mask["autosolve_frames"].values()]
+    sc.frame_set(12)
     assert bpy.ops.mask.primitive_circle_add() == {"FINISHED"}
-    bpy.context.scene.frame_set(12)
-    assert bpy.ops.autosolve.mask_add_thing() == {"FINISHED"}  # the circle belongs to frame 12
-    assert len(settings.mask.layers) == 2 and settings.mask.layers.active.name == "Thing 2"
-    bpy.context.scene.frame_set(1)
+    bpy.context.view_layer.update()
+    sc.frame_set(20); bpy.context.view_layer.update()  # scrubbing is not drawing
+    assert frames() == [[12]], frames()
+    sc.frame_set(30)
+    bpy.ops.mask.select_all(action="DESELECT")
+    assert bpy.ops.mask.primitive_square_add(location=(0.3, 0.3)) == {"FINISHED"}
+    bpy.context.view_layer.update()
+    assert frames() == [[12, 30]], frames()
+    sc.frame_set(50)  # move the circle there: it now belongs to frame 50
+    bpy.ops.mask.select_all(action="DESELECT")
+    for p in settings.mask.layers[0].splines[0].points:
+        p.select = True
+    bpy.ops.transform.translate(value=(0.05, 0, 0))
+    bpy.context.view_layer.update()
+    assert frames() == [[50, 30]], frames()
+    sc.frame_set(1)
     assert bpy.ops.autosolve.mask_done() == {"FINISHED"} and space.mode == "TRACKING"
-    # Thing 2 is still empty, so only Thing 1's frame is kept.
-    assert dict(settings.mask["autosolve_frames"]) == {"Thing 1": 12}, dict(settings.mask["autosolve_frames"])
+    assert frames() == [[50, 30]], frames()
     items = draw_all(clip, "masked", space)
-    assert "Masked: 1 thing, followed" in items and "<autosolve.mask_clear>" in items, items
+    assert "Masked: 2 things, followed" in items and "<autosolve.mask_clear>" in items, items
     mask = settings.mask
     assert bpy.ops.autosolve.mask_edit() == {"FINISHED"} and settings.mask == mask  # edits, no new mask
     bpy.ops.autosolve.mask_done()

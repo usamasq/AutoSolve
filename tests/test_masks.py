@@ -168,4 +168,32 @@ space.mask = still
 assert U.mask_for(ctx) == still
 s.mask = mask
 assert U.mask_for(ctx) == mask
+# Each shape's frame is recorded as it is drawn, kept in the file, and changed only for
+# the shape that is moved after reopening.
+from autosolve.core import mask_watch
+mask_watch.register()
+drawn = bpy.data.masks.new(name="drawn"); drawn.layers.new(name="L"); drawn.use_fake_user = True
+with clip_editor(clip):
+    space = bpy.context.space_data
+    space.mask, space.mode = drawn, "MASK"
+    scene.frame_set(10); bpy.ops.mask.primitive_circle_add(); bpy.context.view_layer.update()
+    scene.frame_set(30); bpy.ops.mask.select_all(action="DESELECT")
+    bpy.ops.mask.primitive_square_add(location=(0.3, 0.3)); bpy.context.view_layer.update()
+    space.mode = "TRACKING"
+assert [list(v) for v in drawn[M.ANCHORS].values()] == [[10, 30]], drawn[M.ANCHORS]
+path = os.path.join(os.path.dirname(mp4), "_test_masks.blend")
+bpy.ops.wm.save_as_mainfile(filepath=path)
+bpy.ops.wm.open_mainfile(filepath=path)
+os.remove(path)
+drawn, clip, scene = bpy.data.masks["drawn"], bpy.data.movieclips[0], bpy.context.scene
+with clip_editor(clip):
+    space = bpy.context.space_data
+    space.mask, space.mode = drawn, "MASK"
+    scene.frame_set(70); bpy.ops.mask.select_all(action="DESELECT")
+    for p in drawn.layers[0].splines[1].points:
+        p.select = True
+    bpy.ops.transform.translate(value=(0.05, 0, 0)); bpy.context.view_layer.update()
+    space.mode = "TRACKING"
+assert [list(v) for v in drawn[M.ANCHORS].values()] == [[10, 70]], drawn[M.ANCHORS]
+print("frames drawn on, after reopening and moving the square on 70:", [list(v) for v in drawn[M.ANCHORS].values()])
 print("MASK TESTS PASSED")

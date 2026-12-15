@@ -99,13 +99,19 @@ def outlines(mask, clip, scene, first_index, count, depsgraph=None):
     return out
 
 
-ANCHORS = "autosolve_frames"  # on the Mask: {layer name: the scene frame it was drawn on}
+ANCHORS = "autosolve_frames"  # on the Mask: {layer name: [scene frame each shape was drawn on]}
 
 
-def set_anchor(mask, layer, frame):
-    """Remember that `layer`'s shapes were drawn on scene frame `frame`."""
-    anchors = dict(mask.get(ANCHORS, {}))
-    anchors[layer.name] = int(frame)
+def set_anchor(mask, layer, frame, spline=None):
+    """Record that `layer`'s shapes (or only shape number `spline`) were drawn on scene
+    frame `frame`. mask_watch does this as the user draws."""
+    anchors = {k: list(v) for k, v in mask.get(ANCHORS, {}).items()}
+    frames = anchors.get(layer.name, [])
+    frames += [-1] * (len(layer.splines) - len(frames))
+    for i in range(len(layer.splines)):
+        if spline is None or i == spline:
+            frames[i] = int(frame)
+    anchors[layer.name] = frames
     mask[ANCHORS] = anchors
 
 
@@ -113,7 +119,7 @@ def plan(mask, clip, scene, first_index, count, anchor_frame=None):
     """What the user gave for each shape, for mask_follow.follow. Main thread.
 
     - a shape that is the same on every frame (drawn, never keyed) belongs to the frame
-      it was drawn on (its layer's entry in ANCHORS, else anchor_frame, a scene frame),
+      it was drawn on (its entry in ANCHORS, else anchor_frame, a scene frame),
       and is followed from there. With neither, it stays put on every frame;
     - a keyed shape is the user's between its first and last key, and followed beyond;
     - an inverted layer (mask everything but this) stays as Blender has it.
@@ -139,8 +145,9 @@ def plan(mask, clip, scene, first_index, count, anchor_frame=None):
     anchors = mask.get(ANCHORS, {})
     names = [layer.name for layer in mask.layers]
 
-    def anchor_t(li):
-        frame = anchors.get(names[li], anchor_frame)
+    def anchor_t(li, si):
+        frames = list(anchors.get(names[li], []))
+        frame = frames[si] if si < len(frames) and frames[si] >= 0 else anchor_frame
         return None if frame is None else min(range(count), key=lambda t: abs(scene_frame(t) - frame))
     out = []
     for key, frames in seen.items():
@@ -155,8 +162,8 @@ def plan(mask, clip, scene, first_index, count, anchor_frame=None):
             first, last = changes[0] - 1, changes[-1]  # the first and last key
             out.append({"frames": {t: polys[t] for t in ts if first <= t <= last},
                         "inverted": False, "follow": True})
-        elif anchor_t(key[0]) in polys:
-            a = anchor_t(key[0])
+        elif anchor_t(*key) in polys:
+            a = anchor_t(*key)
             out.append({"frames": {a: polys[a]}, "inverted": False, "follow": True})
         else:
             out.append({"frames": polys, "inverted": False, "follow": False})
