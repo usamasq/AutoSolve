@@ -20,10 +20,26 @@ def _snapshot(spline):
                  for v in (*p.co, *p.handle_left, *p.handle_right))
 
 
-def note_edit(mask, frame):
+_KEY_OPS = {"MASK_OT_shape_key_insert": True, "MASK_OT_shape_key_clear": False}
+_consumed = [None]  # the last key operator already counted
+
+
+def _last_operator():
+    """(idname, pointer) of the last operator the user ran, or None when Blender keeps
+    none (scripts, background mode)."""
+    try:
+        ops = bpy.context.window_manager.operators
+        return (ops[-1].bl_idname, ops[-1].as_pointer()) if len(ops) else None
+    except (AttributeError, ReferenceError):
+        return None
+
+
+def note_edit(mask, frame, operator=None):
     """Compare the mask with how it was last seen; give new or changed shapes `frame`.
-    An update that changes no shape is a shape key being inserted (I): its frame is kept
-    for the layers that have selected points, as Blender keys those."""
+    An update that changes no shape and comes from inserting a shape key (I) keeps its
+    frame for the layers with selected points, as Blender keys those; clearing one
+    forgets it. `operator`: _last_operator(); when None (no record), such an update is
+    taken as a key insert."""
     from .masks import ANCHORS, KEYS, stored, layer_sources
     anchors, keys = stored(mask, ANCHORS), stored(mask, KEYS)
     src = layer_sources(mask, anchors)  # a renamed layer keeps its entries
@@ -59,10 +75,19 @@ def note_edit(mask, frame):
         new_anchors[layer.name] = frames
         if src[layer.name] in keys:
             new_keys[layer.name] = keys[src[layer.name]]
+    insert = None
     if same and not first_sight and len(now) == len(before):
+        if operator is None:
+            insert = True
+        elif operator[0] in _KEY_OPS and operator[1] != _consumed[0]:
+            # Other updates change nothing too (G without moving, a script setting a value).
+            insert, _consumed[0] = _KEY_OPS[operator[0]], operator[1]
+    if insert is not None:
         for layer in mask.layers:
             if any(p.select for s in layer.splines for p in s.points):
-                new_keys[layer.name] = sorted(set(new_keys.get(layer.name, [])) | {int(frame)})
+                ks = set(new_keys.get(layer.name, []))
+                ks = ks | {int(frame)} if insert else ks - {int(frame)}
+                new_keys[layer.name] = sorted(ks)
     _last[mask.name] = now
     if new_anchors != anchors:
         mask[ANCHORS] = new_anchors
@@ -74,7 +99,9 @@ def note_edit(mask, frame):
 def _on_update(scene, depsgraph):
     for update in depsgraph.updates:
         if isinstance(update.id, bpy.types.Mask) and update.is_updated_geometry:
-            note_edit(update.id.original, scene.frame_current)
+            mask = update.id.original
+            if mask.library is None:  # a linked mask can't be edited, nor take our notes
+                note_edit(mask, scene.frame_current, _last_operator())
 
 
 @persistent

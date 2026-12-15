@@ -157,6 +157,21 @@ known square it stays within 0.5 px and ends the frame the square leaves the pic
 It does better than the exact every-frame boxes: those cover every mover on every
 frame, hidden ones included, and take more still background with them.
 
+**Update (after the audit fixes, same day):** hard_movers turned out to be unstable
+under masking. Small changes to the masks (following each shape's background on its
+own, a margin of 8 to 12 px instead of 10) move it between 0.25 and 0.83 degrees and
+the lens between 0.1% and 25% off, mostly with a warning; the 0.09 above was a good
+draw. The exact every-frame boxes now give 0.82 degrees, 25% off (warned). Followed
+masks cover the movers as well as before (median 99% of each mover's true box on the
+frames it is in view, all movers followed together), so read the hard_movers row as
+"3.1 degrees to about 0.3-0.8". phone_people stays at 0.04-0.05 degrees.
+
+How well the masks cover what they follow, measured against the true boxes:
+movers that pass fully behind another mover lose their mask there (it ends up on the
+mover in front, which is masked anyway), and a mover leaving the picture can lose its
+mask a few frames early when its last motion is extrapolated (hard_movers mover 2: its
+last 13 frames, while 10-30% of it is still in view).
+
 phone_people already solved well: its four movers are small and the epipolar filter
 drops their tracks. Masking them also drops the still tracks right around them, and
 the focal length gets worse. Mask when a warning says so, not by default.

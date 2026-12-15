@@ -440,6 +440,13 @@ class AUTOSOLVE_OT_core_track_solve(_Modal, Operator):
                                    "This usually means variable frame rate (common on phones): "
                                    "convert it to a constant frame rate. The clip was not changed")
             return {"CANCELLED"}
+        from .solve import MIN_BUNDLES
+        if getattr(self, "masked", False) and ts.count < MIN_BUNDLES:
+            # Solving would fail with a message about the camera; the mask is the reason.
+            self.report({"ERROR"}, f"The mask leaves too little to track ({ts.count} tracks outside it). "
+                                   "Mask only the things that move, not the background. "
+                                   "The clip was not changed")
+            return {"CANCELLED"}
         snap = TrackSnapshot(clip)
         try:
             snap.clear_tracks()

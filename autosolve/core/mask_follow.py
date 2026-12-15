@@ -38,9 +38,12 @@ def _lk(a, b, pts):
 
 
 def _poly_mask(shape_hw, poly, grow=0):
+    """poly: one polygon, or a list of them."""
     import cv2
     m = np.zeros(shape_hw, np.uint8)
-    cv2.fillPoly(m, [np.round(poly).astype(np.int32)], 255)
+    polys = poly if isinstance(poly, list) else [poly]
+    for q in polys:
+        cv2.fillPoly(m, [np.round(q).astype(np.int32)], 255)
     if grow:
         m = cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * grow + 1, 2 * grow + 1)))
     return m
@@ -63,15 +66,19 @@ def _inside_frame(poly, w, h):
 class _Background:
     """The background's motion between neighbouring frames, from points outside every
     masked thing known on the frame. Measured for each shape (not shared): what is known
-    to be masked grows as shapes are followed."""
+    to be masked grows as shapes are followed. The corners of each frame are found once
+    and kept (as int16: a few KB a frame), as finding them is most of the work."""
 
     def __init__(self, imgs, others=lambda t: ()):
-        self.imgs, self.others = imgs, others
+        self.imgs, self.others, self._corners = imgs, others, {}
 
     def __call__(self, t, u, exclude):
         import cv2
         a, b = self.imgs[t], self.imgs[u]
-        p0 = _features(a, 255 - exclude, BG_POINTS)
+        c = self._corners.get(t)
+        if c is None:
+            c = self._corners[t] = _features(a, None, 2 * BG_POINTS).astype(np.int16)
+        p0 = c[exclude[c[:, 1], c[:, 0]] == 0][:BG_POINTS].astype(np.float32)
         p1, ok = _lk(a, b, p0)
         H = None
         if ok.sum() >= 12:
@@ -153,9 +160,8 @@ def carry(imgs, poly, t0, step, stop, bg, user_frames=()):
     while t + step != stop and 0 <= t + step < len(imgs):
         u = t + step
         a, b = imgs[t], imgs[u]
-        ex = _poly_mask((h, w), P, grow=6)
-        for other in bg.others(t):  # the other things masked on this frame aren't background
-            ex |= _poly_mask((h, w), other, grow=6)
+        # Not background: this shape and the other things masked on this frame.
+        ex = _poly_mask((h, w), [P, *bg.others(t)], grow=6)
         H = bg(t, u, ex)
         p1, ok = _lk(a, b, pts)
         own = ok.copy()

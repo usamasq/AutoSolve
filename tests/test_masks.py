@@ -261,4 +261,52 @@ with clip_editor(clip):
 assert [list(v) for v in pinned[M.KEYS].values()] == [[10, 20, 30]], pinned[M.KEYS].to_dict()
 plan = M.plan(pinned, clip, scene, 0, 60)
 assert sorted(plan[0]["frames"]) == list(range(9, 30)), sorted(plan[0]["frames"])
+
+# Only inserting a shape key (I) counts as a key: G without moving changes nothing
+# either, and Blender keeps the last operator to tell them apart.
+from autosolve.core import mask_watch as MW
+mk = bpy.data.masks.new(name="keys"); _, spk = add_box(mk, 100, 100, 200, 200)
+MW.note_edit(mk, 10, None)
+for p in spk.points:
+    p.select = True
+MW.note_edit(mk, 20, ("TRANSFORM_OT_translate", 1))
+assert M.stored(mk, M.KEYS) == {}, M.stored(mk, M.KEYS)
+MW.note_edit(mk, 20, ("MASK_OT_shape_key_insert", 2))
+MW.note_edit(mk, 25, ("MASK_OT_shape_key_insert", 2))  # the same insert, seen again
+MW.note_edit(mk, 30, ("MASK_OT_shape_key_insert", 3))
+assert M.stored(mk, M.KEYS) == {"L": [20, 30]}, M.stored(mk, M.KEYS)
+MW.note_edit(mk, 20, ("MASK_OT_shape_key_clear", 4))
+assert M.stored(mk, M.KEYS) == {"L": [30]}, M.stored(mk, M.KEYS)
+assert M.stored(mk, M.ANCHORS) == {"L": [10]}
+
+# Mask Moving Things on a second clip doesn't take the first clip's mask, though the
+# Clip Editor still shows it.
+# (U and properties are still registered: opening a file keeps them)
+from autosolve import operators
+operators.register()
+clip2 = bpy.data.movieclips.load(mp4)
+with clip_editor(clip):
+    space = bpy.context.space_data
+    assert bpy.ops.autosolve.mask_edit() == {"FINISHED"}
+    first = clip.autosolve_mask
+    bpy.ops.autosolve.mask_done()
+    space.clip = clip2
+    with bpy.context.temp_override(edit_movieclip=clip2):
+        assert bpy.ops.autosolve.mask_edit() == {"FINISHED"}
+    assert clip2.autosolve_mask is not None and clip2.autosolve_mask != first and clip.autosolve_mask == first
+    space.clip = clip
+
+# A mask that leaves almost nothing to track stops with that reason, clip unchanged.
+huge = bpy.data.masks.new(name="huge")
+add_box(huge, -50, -50, W + 50, H + 50)
+reader = reader_for_clip(clip)
+ex = M.Excluder(M.outlines(huge, clip, scene, reader.start, reader.count), reader.width, reader.height, reader.scale)
+state = {}
+U._track_worker(reader, state, ex)
+msgs = []
+n_before = len(clip.tracking.tracks)
+fake = types.SimpleNamespace(clip_name=clip.name, masked=True, expected=(reader.start, reader.count),
+                             report=lambda lvl, m: msgs.append(m))
+assert U.AUTOSOLVE_OT_core_track_solve._begin_solve(fake, bpy.context, state["result"]) == {"CANCELLED"}
+assert "mask leaves too little" in msgs[0] and len(clip.tracking.tracks) == n_before, msgs
 print("MASK TESTS PASSED")

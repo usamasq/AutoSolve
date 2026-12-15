@@ -9,8 +9,8 @@
   follows it from there through the shot, forwards and backwards, until the thing
   leaves the picture; tracking leaves those areas alone. Keys (I) pin it where needed.
   Each clip keeps its own mask. On the benchmark shot with eight moving boxes,
-  each boxed once, the camera went from 3.1 degrees off (warned) to 0.09, and the lens
-  from 57% off to 0.4%.
+  each boxed once, the camera went from 3.1 degrees off (warned) to about 0.3-0.8 (that
+  shot swings with small changes to the masks; docs/benchmark).
 - **Every warning comes with its fix.** The message names what to do and puts the
   button under it: the mask, the lens fields with **Solve With This Lens**, or
   **Track Again**. With the lens fields comes **Use this lens**, so the next run keeps

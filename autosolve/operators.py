@@ -113,7 +113,10 @@ class AUTOSOLVE_OT_mask_edit(Operator):
     def execute(self, context):
         clip, space = context.edit_movieclip, _clip_space(context)
         # This clip's mask; else the one open in the Clip Editor, now chosen by the user.
-        mask = clip.autosolve_mask or space.mask
+        mask = clip.autosolve_mask
+        if mask is None and space.mask is not None and not any(
+                c.autosolve_mask == space.mask for c in bpy.data.movieclips if c != clip):
+            mask = space.mask  # still showing another clip's mask is no reason to share it
         if mask is None:
             mask = bpy.data.masks.new(name="AutoSolve mask")
             mask.layers.active = mask.layers.new(name="Moving things")
