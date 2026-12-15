@@ -56,19 +56,48 @@ def mask_for(context):
     return mask if mask is not None and shape_count(mask) else None
 
 
-def _excluder(context, clip, reader):
-    """masks.Excluder for the clip's mask, or None. Main thread (reads the mask)."""
-    from . import masks
+class MaskJob:
+    """The mask, read on the main thread; followed and turned into an Excluder in the
+    tracking thread (that needs the frames)."""
+
+    def __init__(self, plan, small_reader, reader):
+        self.plan, self.small, self.reader = plan, small_reader, reader
+
+    def excluder(self, progress=None):
+        from . import masks, mask_follow
+        if any(shape["follow"] for shape in self.plan):
+            imgs = []
+            for _, img in self.small:
+                imgs.append(img)
+                if progress:
+                    progress(0.5 * len(imgs) / max(1, self.small.count))
+            per_frame = mask_follow.follow(self.plan, imgs, self.small.scale,
+                                           progress=progress and (lambda p: progress(0.5 + 0.5 * p)))
+        else:
+            per_frame = [[] for _ in range(self.reader.count)]
+            for shape in self.plan:
+                for t, poly in shape["frames"].items():
+                    per_frame[t].append((poly, shape["inverted"]))
+        return masks.Excluder(per_frame, self.reader.width, self.reader.height, self.reader.scale)
+
+
+def _mask_job(context, clip, reader):
+    """A MaskJob for the clip's mask, or None. Main thread (reads the mask)."""
+    from . import masks, mask_follow
+    from .frames import reader_for_clip
     mask = mask_for(context)
     if mask is None:
         return None
-    per_frame = masks.outlines(mask, clip, context.scene, reader.start,
-                               reader.count if reader.count is not None else reader.total)
-    return masks.Excluder(per_frame, reader.width, reader.height, reader.scale)
+    count = reader.count if reader.count is not None else reader.total
+    plan = masks.plan(mask, clip, context.scene, reader.start, count,
+                      anchor_frame=context.scene.frame_current)
+    small = reader_for_clip(clip, max_side=mask_follow.MAX_SIDE) if any(p["follow"] for p in plan) else None
+    return MaskJob(plan, small, reader)
 
 
 def _track_worker(reader, state, exclude=None):
-    """Runs off the main thread: no bpy calls. Stops at the next frame once state['cancel'] is set."""
+    """Runs off the main thread: no bpy calls. Stops at the next frame once state['cancel'] is set.
+    exclude: a masks.Excluder, or a MaskJob that makes one here."""
     try:
         from .backends import lk
         from . import filters
@@ -76,6 +105,8 @@ def _track_worker(reader, state, exclude=None):
             if state.get("cancel"):
                 raise Cancelled
             state["progress"], state["message"] = p, msg
+        if isinstance(exclude, MaskJob):
+            exclude = exclude.excluder(lambda p: progress(0.0, f"Following the mask ({p:.0%})"))
         ts = lk.track(reader, progress=progress, exclude=exclude)
         state["message"] = "Rejecting tracks that don't fit a rigid scene..."
         ts = filters.best_tracks(filters.epipolar_filter(ts), max_tracks=160)
@@ -340,7 +371,7 @@ class AUTOSOLVE_OT_core_track_solve(_Modal, Operator):
             self.report({"ERROR"}, f"Can't read the footage: {e}")
             return {"CANCELLED"}
         try:
-            exclude = _excluder(context, clip, reader)
+            exclude = _mask_job(context, clip, reader)
         except Exception as e:
             self.report({"ERROR"}, f"Can't read the mask ({type(e).__name__}: {e}); nothing was changed")
             return {"CANCELLED"}

@@ -142,10 +142,20 @@ one that goes in ends (`core/masks.py`, `backends/lk.py`; each shape grown by 10
 tracking pixels). Measured with `tools/shot_masks.py`, which boxes each moving object
 from the true camera, on every frame or keyed every 6 frames as a user might:
 
-| Shot | No mask | Mask, every frame | Mask, every 6 frames |
-|---|---|---|---|
-| hard_movers | 3.07° (warned), 12 mm (57% off) | **0.23°**, 27.0 mm (3.6%) | **0.47°**, 30.1 mm (7.5%) |
-| phone_people | 0.05°, 24.1 mm (0.3%) | 0.11°, 26.6 mm (10.9%) | 0.06°, 25.1 mm (4.6%) |
+| Shot | No mask | Mask, every frame | Mask, every 6 frames | Each boxed once, followed |
+|---|---|---|---|---|
+| hard_movers | 3.07° (warned), 12 mm (57% off) | 0.23°, 27.0 mm (3.6%) | 0.47°, 30.1 mm (7.5%) | **0.09°**, 28.1 mm (0.4%) |
+| phone_people | 0.05°, 24.1 mm (0.3%) | 0.11°, 26.6 mm (10.9%) | 0.06°, 25.1 mm (4.6%) | 0.05°, 24.7 mm (2.8%) |
+
+Followed (`core/mask_follow.py`, `AUTOSOLVE_USE_MASKS=follow`): each mover boxed on the
+middle of the frames it is in view, then carried frame by frame both ways by the points
+inside the box that move unlike the background (a homography from the points outside),
+with its move and change of size only (allowing rotation, the boxes ended up tilted on
+real people). Hidden behind something, it keeps its last motion for up to 10 frames;
+with nothing inside moving on its own, it moves with the scene. On a test clip with a
+known square it stays within 0.5 px and ends the frame the square leaves the picture.
+It does better than the exact every-frame boxes: those cover every mover on every
+frame, hidden ones included, and take more still background with them.
 
 phone_people already solved well: its four movers are small and the epipolar filter
 drops their tracks. Masking them also drops the still tracks right around them, and
@@ -160,7 +170,9 @@ warning, every shot within 0.02 degrees).
 On the shaky street clip (Pexels 4101528) a rough hand mask, boxes keyed every 9
 frames, brought the error from 2.0 px to 0.70 px on three runs out of three, but only
 62% of the frames could be solved: on frames 9-36 people cover almost the whole
-picture, and once they are masked too little is left. Refused, correctly.
+picture, and once they are masked too little is left. Refused, correctly. With the six
+people each boxed once and followed (the boxes stay on them, checked frame by frame)
+it is the same story: 0.55 px, 26% of the frames.
 
 ## 4K (2026-12-15)
 

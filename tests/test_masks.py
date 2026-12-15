@@ -79,6 +79,63 @@ print("shape-keyed square, left edge:", [round(x) for x in x_min[::4]])
 assert abs((x_min[20] - x_min[0]) - 0.2 * W) < 1 and x_min[24] == x_min[20], x_min
 assert x_min[0] < x_min[10] < x_min[20], x_min
 
+# What the user gave, per shape: a keyed shape owns its first to last key and is followed
+# beyond; a drawn one owns the frame it was drawn on (its layer's anchor).
+plan = M.plan(keyed, clip, scene, 0, 30)
+assert len(plan) == 1 and plan[0]["follow"] and sorted(plan[0]["frames"]) == list(range(0, 21)), \
+    sorted(plan[0]["frames"])
+two = bpy.data.masks.new(name="two")
+l1, _ = add_box(two, 100, 100, 200, 200, name="Thing 1")
+l2, _ = add_box(two, 500, 100, 600, 200, name="Thing 2")
+M.set_anchor(two, l1, 5)
+M.set_anchor(two, l2, 40)
+plan = M.plan(two, clip, scene, 0, 60)
+assert [sorted(p["frames"]) for p in plan] == [[4], [39]], [sorted(p["frames"]) for p in plan]  # scene 5 = index 4
+
+# Following, on frames where the truth is known: textured background panning left 3 px a
+# frame, a textured square crossing right 6 px a frame. Drawn once on frame 15, the
+# shape follows the square both ways, and ends when the square leaves the picture.
+from autosolve.core import mask_follow as MF
+rng = np.random.default_rng(1)
+import cv2
+bg_tex = cv2.GaussianBlur((rng.random((240, 1200)) * 255).astype(np.uint8), (5, 5), 1.5)
+sq_tex = cv2.GaussianBlur((rng.random((60, 60)) * 255).astype(np.uint8), (3, 3), 1)
+n, sx0, sy = 60, 40, 90
+frames = []
+for t in range(n):
+    img = bg_tex[:, 300 + 3 * t: 300 + 3 * t + 320].copy()
+    x = sx0 + 6 * t
+    if x < 320:
+        img[sy:sy + 60, max(0, x):min(320, x + 60)] = sq_tex[:, max(0, -x):min(60, 320 - x)]
+    frames.append(img)
+box = lambda x: np.array([[x - 4, sy - 4], [x + 64, sy - 4], [x + 64, sy + 64], [x - 4, sy + 64]], float)
+per = MF.follow([{"frames": {15: box(sx0 + 6 * 15)}, "inverted": False, "follow": True}], frames, 1.0)
+err = [abs(float(per[t][0][0][:, 0].min()) - (sx0 + 6 * t - 4)) for t in range(n) if per[t]]
+last = max(t for t in range(n) if per[t])
+print(f"followed square: on frames {min(t for t in range(n) if per[t])}-{last}, "
+      f"worst offset {max(err):.1f} px; leaves the picture at frame {(320 - sx0) // 6}")
+assert per[0] and max(err) < 4, err
+assert (320 - sx0) // 6 - 1 <= last <= (320 - sx0) // 6 + 1 and not per[n - 1], last
+# Nothing inside moving on its own (a box over still background): it moves with the scene.
+per = MF.follow([{"frames": {15: np.array([[200, 30], [260, 30], [260, 70], [200, 70]], float)},
+                  "inverted": False, "follow": True}], frames, 1.0)
+x0 = [float(per[t][0][0][:, 0].min()) for t in (5, 15, 25)]
+print("box on still background, left edge on frames 5, 15, 25:", [round(v) for v in x0])
+assert abs((x0[0] - x0[1]) - 30) < 3 and abs((x0[1] - x0[2]) - 30) < 3, x0
+
+# The whole path, as Auto-Track runs it: plan on the main thread, follow and track in
+# the worker. A box over the still left part, drawn on frame 30, moves with the scene.
+part = bpy.data.masks.new(name="part")
+lp, _ = add_box(part, 20, 100, 200, 400, name="Thing 1")
+M.set_anchor(part, lp, 30)
+reader = reader_for_clip(clip)
+job = U.MaskJob(M.plan(part, clip, scene, reader.start, reader.count), reader_for_clip(clip, max_side=MF.MAX_SIDE),
+                reader)
+state = {}
+U._track_worker(reader, state, job)
+assert "error" not in state, state.get("error")
+print(f"tracked with a followed mask: {state['result'].count} tracks")
+
 # A static mask over the left third: no track ever on it (allowing the margin).
 still = bpy.data.masks.new(name="still")
 add_box(still, -10, -10, W / 3, H + 10)

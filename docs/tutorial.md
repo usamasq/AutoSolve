@@ -92,20 +92,28 @@ If something needs your attention, a warning appears under the result in plain w
 
 People walking through, cars, a screen or water move on their own, and tracks on them
 pull the camera off. A mask tells AutoSolve to leave them alone. Draw it before
-tracking, or when a warning tells you to.
+tracking, or when a warning tells you to. You draw each thing once: AutoSolve follows it
+through the shot.
 
-1. Click **Mask Moving Things**. The clip editor switches to mask mode and the panel
-   shows how to draw.
-2. Go to a frame where the thing is in view. Press **Shift+A** and add a **Square** or
-   **Circle**, then **G** to move it over the thing and **S** to scale it. Leave a little
-   room around it. (Or **Ctrl+click** point by point to draw an outline.)
-3. If the thing moves, press **I** to keep the shape on this frame. Go to another frame,
-   press **A** to select the shape, move it with **G** and press **I** again. In between,
-   the shape follows by itself. A key every half second or so is plenty for walking
-   people.
-4. Click **Done**. The panel shows **Masked: 1 shape** (the pencil edits it again, **×**
-   stops using it).
+1. Click **Mask Moving Things**. The clip editor switches to mask mode.
+2. Go to any frame where the thing is in view. Press **Shift+A** and add a **Square**
+   or **Circle**, then **G** to move it over the thing and **S** to scale it. Leave a
+   little room around it. (Or **Ctrl+click** point by point to draw an outline.)
+3. Another moving thing? Click **Add Another**, go to a frame where it's in view and
+   draw around it the same way.
+4. Click **Done**. The panel shows **Masked: 2 things, followed** (the pencil edits
+   them, **×** stops using the mask).
 5. Click **Auto-Track & Solve** (or **Track Again** under **More**).
+
+AutoSolve follows each shape forwards and backwards from the frame you drew it on: it
+moves and grows or shrinks with the thing, and ends where the thing leaves the picture.
+Something that stands still in the scene keeps its place in the scene. A shape that
+stays put on screen (a logo, a car's dashboard) stays put.
+
+If following goes wrong on part of the shot, correct it: on a frame where it's off,
+select the shape (**A**), move it over the thing and press **I**. Press **I** on the frame
+you drew it on too. Between your keys the shape goes where you put it; beyond them,
+AutoSolve follows on from the first and the last.
 
 Masking can't help when moving things cover most of the frame for a while: then too
 little is left to track.

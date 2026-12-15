@@ -34,12 +34,12 @@ for name, spec in list(G.SHOTS.items()) + list(G.LONG.items()):
     f_px = gt["lens"] / gt["sensor_width"] * W
     sc, _ = G.build_scene(s, n)
     movers = [o for o in sc.objects if o.active_material and o.active_material.name.startswith("mover")]
-    keys = {}
+    keys, by_mover = {}, {}
     for f in range(1, n + 1, every):
         sc.frame_set(f)
         w2c = np.linalg.inv(np.array(gt["frames"][str(f)]))
         boxes = []
-        for o in movers:
+        for mi, o in enumerate(movers):
             corners = np.array([list(o.matrix_world @ Vector(c)) + [1.0] for c in o.bound_box])
             p = (w2c @ corners.T).T[:, :3]
             if (p[:, 2] > -0.05).any():  # partly behind the camera: skip, rare in these paths
@@ -49,8 +49,10 @@ for name, spec in list(G.SHOTS.items()) + list(G.LONG.items()):
             x0, x1, y0, y1 = u.min() - GROW, u.max() + GROW, v.min() - GROW, v.max() + GROW
             if x1 < 0 or y1 < 0 or x0 > W or y0 > H:
                 continue
-            boxes.append([round(float(x0), 1), round(float(y0), 1), round(float(x1), 1), round(float(y1), 1)])
+            box = [round(float(x0), 1), round(float(y0), 1), round(float(x1), 1), round(float(y1), 1)]
+            boxes.append(box)
+            by_mover.setdefault(str(mi), {})[str(f - 1)] = box
         keys[str(f - 1)] = boxes
     out = os.path.join(out_dir, f"{name}_mask.json")
-    json.dump({"scale": 1.0, "keys": keys, "every": every}, open(out, "w"))
+    json.dump({"scale": 1.0, "keys": keys, "every": every, "movers": by_mover}, open(out, "w"))
     print(f"{name}: {len(movers)} movers, {len(keys)} keys -> {out}")

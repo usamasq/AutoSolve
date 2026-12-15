@@ -56,17 +56,18 @@ def pixels_to_mask(xy, width, height, pixel_aspect=1.0):
     return np.c_[x, y]
 
 
-def _shapes(mask, width, height, aspect):
-    """[(polygon in pixels, inverted)] for the mask as it is now."""
-    shapes = []
-    for layer in mask.layers:
+def _shapes(mask, width, height, aspect, keyed=False):
+    """[(polygon in pixels, inverted)] for the mask as it is now; with keyed, as
+    {(layer, spline): (polygon, inverted)}."""
+    shapes = {}
+    for li, layer in enumerate(mask.layers):
         if layer.hide:
             continue
-        for spline in layer.splines:
+        for si, spline in enumerate(layer.splines):
             poly = _spline_outline(spline)
             if poly is not None:
-                shapes.append((mask_to_pixels(poly, width, height, aspect), bool(layer.invert)))
-    return shapes
+                shapes[li, si] = (mask_to_pixels(poly, width, height, aspect), bool(layer.invert))
+    return shapes if keyed else list(shapes.values())
 
 
 def outlines(mask, clip, scene, first_index, count, depsgraph=None):
@@ -95,6 +96,70 @@ def outlines(mask, clip, scene, first_index, count, depsgraph=None):
             last = shapes
     finally:
         scene.frame_set(frame0, subframe=sub0)
+    return out
+
+
+ANCHORS = "autosolve_frames"  # on the Mask: {layer name: the scene frame it was drawn on}
+
+
+def set_anchor(mask, layer, frame):
+    """Remember that `layer`'s shapes were drawn on scene frame `frame`."""
+    anchors = dict(mask.get(ANCHORS, {}))
+    anchors[layer.name] = int(frame)
+    mask[ANCHORS] = anchors
+
+
+def plan(mask, clip, scene, first_index, count, anchor_frame=None):
+    """What the user gave for each shape, for mask_follow.follow. Main thread.
+
+    - a shape that is the same on every frame (drawn, never keyed) belongs to the frame
+      it was drawn on (its layer's entry in ANCHORS, else anchor_frame, a scene frame),
+      and is followed from there. With neither, it stays put on every frame;
+    - a keyed shape is the user's between its first and last key, and followed beyond;
+    - an inverted layer (mask everything but this) stays as Blender has it.
+
+    Returns [{"frames": {frame index: polygon in clip pixels}, "inverted", "follow"}].
+    """
+    import bpy
+    from .coords import video_index_to_clip_frame, clip_frame_to_scene_frame
+    width, height = clip.size
+    aspect = clip.tracking.camera.pixel_aspect or 1.0
+    scene_frame = lambda t: clip_frame_to_scene_frame(video_index_to_clip_frame(first_index + t),
+                                                      clip.frame_start)
+    frame0, sub0 = scene.frame_current, scene.frame_subframe
+    seen = {}
+    try:
+        for t in range(count):
+            scene.frame_set(scene_frame(t))
+            for key, shape in _shapes(mask.evaluated_get(bpy.context.evaluated_depsgraph_get()),
+                                      width, height, aspect, keyed=True).items():
+                seen.setdefault(key, {})[t] = shape
+    finally:
+        scene.frame_set(frame0, subframe=sub0)
+    anchors = mask.get(ANCHORS, {})
+    names = [layer.name for layer in mask.layers]
+
+    def anchor_t(li):
+        frame = anchors.get(names[li], anchor_frame)
+        return None if frame is None else min(range(count), key=lambda t: abs(scene_frame(t) - frame))
+    out = []
+    for key, frames in seen.items():
+        inverted = next(iter(frames.values()))[1]
+        polys = {t: p for t, (p, _) in frames.items()}
+        ts = sorted(polys)
+        same = lambda a, b: a.shape == b.shape and np.allclose(a, b, atol=0.05)
+        changes = [t for t in ts[1:] if t - 1 in polys and not same(polys[t], polys[t - 1])]
+        if inverted:
+            out.append({"frames": polys, "inverted": True, "follow": False})
+        elif changes:
+            first, last = changes[0] - 1, changes[-1]  # the first and last key
+            out.append({"frames": {t: polys[t] for t in ts if first <= t <= last},
+                        "inverted": False, "follow": True})
+        elif anchor_t(key[0]) in polys:
+            a = anchor_t(key[0])
+            out.append({"frames": {a: polys[a]}, "inverted": False, "follow": True})
+        else:
+            out.append({"frames": polys, "inverted": False, "follow": False})
     return out
 
 

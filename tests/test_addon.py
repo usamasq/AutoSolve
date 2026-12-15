@@ -41,7 +41,7 @@ addon.register()
 try:
     ops = set(dir(bpy.ops.autosolve))
     assert ops == {"core_track_solve", "solve_tracks", "setup_scene", "smooth_tracks", "place", "place_add", "place_done",
-                   "mask_edit", "mask_done", "mask_clear"}, ops
+                   "mask_edit", "mask_add_thing", "mask_done", "mask_clear"}, ops
     gone = {"run_solve", "resolve", "select_high_error", "install_onnx", "check_turbo_status", "detect_python", "install_deps", "start_worker", "stop_worker"} & ops
     assert not gone, gone
     props = set(bpy.types.Scene.bl_rna.properties["autosolve"].fixed_type.properties.keys())

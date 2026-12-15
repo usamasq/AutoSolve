@@ -3,10 +3,13 @@
 ## Unreleased
 
 ### New
-- **Mask Moving Things.** Draw around people, cars and anything else that moves with
-  Blender's mask tools (a square, a circle or an outline, animated with I), and
-  Auto-Track & Solve leaves those areas alone. On the benchmark shot with eight moving
-  boxes the camera went from 3.1 degrees off (warned) to 0.2-0.5.
+- **Mask Moving Things.** Draw around people, cars and anything else that moves, once,
+  on any frame where it's in view, with Blender's mask tools (a square, a circle or an
+  outline). AutoSolve follows each shape through the shot, forwards and backwards,
+  until the thing leaves the picture, and tracking leaves those areas alone. Keys (I)
+  correct the following where needed. On the benchmark shot with eight moving boxes,
+  each boxed once, the camera went from 3.1 degrees off (warned) to 0.09, and the lens
+  from 57% off to 0.4%.
 - **Every warning comes with its fix.** The message names what to do and puts the
   button under it: the mask, the lens fields with **Solve With This Lens**, or
   **Track Again**.

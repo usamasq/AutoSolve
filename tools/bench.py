@@ -105,9 +105,21 @@ def run_core(clip):
     exclude = None
     box_file = os.path.splitext(bpy.path.abspath(clip.filepath))[0] + "_mask.json"
     if os.environ.get("AUTOSOLVE_USE_MASKS") and os.path.exists(box_file):  # tools/shot_masks.py
-        import json
         from autosolve.core.masks import excluder_from_boxes
-        exclude = excluder_from_boxes(json.load(open(box_file)), reader)
+        spec = json.load(open(box_file))
+        if os.environ["AUTOSOLVE_USE_MASKS"] == "follow":
+            # As a user draws: each moving thing boxed once, on the middle of the frames it
+            # is in view, and followed from there.
+            from autosolve.core import mask_follow
+            plan = []
+            for boxes in spec["movers"].values():
+                ts = sorted(int(t) for t in boxes)
+                x0, y0, x1, y1 = boxes[str(ts[len(ts) // 2])]
+                plan.append({"frames": {ts[len(ts) // 2]: np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], float)},
+                             "inverted": False, "follow": True})
+            exclude = U.MaskJob(plan, reader_for_clip(clip, max_side=mask_follow.MAX_SIDE), reader)
+        else:
+            exclude = excluder_from_boxes(spec, reader)
     U._track_worker(reader, state, exclude)
     if "error" in state:
         return {"valid": False, "reason": state["error"]}

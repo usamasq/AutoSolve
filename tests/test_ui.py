@@ -83,9 +83,15 @@ with blender_ctx.clip_editor(clip):
     items = draw_all(clip, "drawing a mask", space)
     assert "<autosolve.mask_done>" in items and ui.MASK_HINT[0] in items, items
     assert bpy.ops.mask.primitive_circle_add() == {"FINISHED"}
+    bpy.context.scene.frame_set(12)
+    assert bpy.ops.autosolve.mask_add_thing() == {"FINISHED"}  # the circle belongs to frame 12
+    assert len(settings.mask.layers) == 2 and settings.mask.layers.active.name == "Thing 2"
+    bpy.context.scene.frame_set(1)
     assert bpy.ops.autosolve.mask_done() == {"FINISHED"} and space.mode == "TRACKING"
+    # Thing 2 is still empty, so only Thing 1's frame is kept.
+    assert dict(settings.mask["autosolve_frames"]) == {"Thing 1": 12}, dict(settings.mask["autosolve_frames"])
     items = draw_all(clip, "masked", space)
-    assert "Masked: 1 shape" in items and "<autosolve.mask_clear>" in items, items
+    assert "Masked: 1 thing, followed" in items and "<autosolve.mask_clear>" in items, items
     mask = settings.mask
     assert bpy.ops.autosolve.mask_edit() == {"FINISHED"} and settings.mask == mask  # edits, no new mask
     bpy.ops.autosolve.mask_done()

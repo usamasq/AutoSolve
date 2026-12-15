@@ -135,9 +135,9 @@ def _draw_message(layout, context, in_track_step=False):
         box.operator("autosolve.solve_tracks", text="Solve With This Lens", icon='FILE_REFRESH').use_lens = True
 
 
-MASK_HINT = ("Shift+A: add a square or circle", "Ctrl+click: draw an outline",
-             "G moves it, S scales it", "It moves? Press I here, go to",
-             "another frame, move it, press I")
+MASK_HINT = ("Go to a frame where it's in view", "Shift+A: add a square or circle",
+             "(or Ctrl+click an outline)", "G moves it, S scales it",
+             "AutoSolve follows it through", "the shot from this frame")
 
 
 def _draw_mask(layout, context):
@@ -150,7 +150,9 @@ def _draw_mask(layout, context):
         col = box.column(align=True)
         for i, line in enumerate(MASK_HINT):
             col.label(text=line, icon='MOD_MASK' if i == 0 else 'BLANK1')
-        box.operator("autosolve.mask_done", text="Done", icon='CHECKMARK')
+        row = box.row(align=True)
+        row.operator("autosolve.mask_add_thing", text="Add Another", icon='ADD')
+        row.operator("autosolve.mask_done", text="Done", icon='CHECKMARK')
         return
     mask = mask_for(context)
     if mask is None:
@@ -158,7 +160,7 @@ def _draw_mask(layout, context):
         return
     n = shape_count(mask)
     row = layout.row(align=True)
-    row.label(text=f"Masked: {n} shape{'s' if n != 1 else ''}", icon='MOD_MASK')
+    row.label(text=f"Masked: {n} thing{'s' if n != 1 else ''}, followed", icon='MOD_MASK')
     row.operator("autosolve.mask_edit", text="", icon='GREASEPENCIL')
     row.operator("autosolve.mask_clear", text="", icon='X')
 

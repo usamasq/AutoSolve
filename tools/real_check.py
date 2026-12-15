@@ -39,7 +39,14 @@ else:
     reader = frames.reader_for_clip(clip, max_side=int(side) or None)
     exclude = None
     if os.environ.get("AUTOSOLVE_MASK"):  # boxes to mask, see masks.excluder_from_boxes
-        exclude = mod("core.masks").excluder_from_boxes(json.load(open(os.environ["AUTOSOLVE_MASK"])), reader)
+        spec = json.load(open(os.environ["AUTOSOLVE_MASK"]))
+        if "things" in spec:  # {"things": [[frame, [x0, y0, x1, y1]], ...]}: each drawn once, followed
+            f = spec.get("scale", 1.0)
+            plan = [{"frames": {t: np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], float) * f},
+                     "inverted": False, "follow": True} for t, (x0, y0, x1, y1) in spec["things"]]
+            exclude = U.MaskJob(plan, frames.reader_for_clip(clip, max_side=mod("core.mask_follow").MAX_SIDE), reader)
+        else:
+            exclude = mod("core.masks").excluder_from_boxes(spec, reader)
     U._track_worker(reader, state, exclude)
     tracks.write_to_clip(state["result"], clip, prefix="AS", tracking_object=snapshot.camera_object(clip)[1])
     t1 = time.time()

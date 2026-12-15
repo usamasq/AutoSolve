@@ -56,7 +56,8 @@ that size (slow: about an hour a shot at 4K), and `AUTOSOLVE_MAX_SIDE` sets the 
 
 To check masking: `tools/shot_masks.py -- shots [--every N]` writes `<shot>_mask.json`
 for the shots with moving objects (boxes around each, from the true camera), and
-`AUTOSOLVE_USE_MASKS=1` makes `bench.py` track with them. `real_check.py` takes boxes
+`AUTOSOLVE_USE_MASKS=1` makes `bench.py` track with them (`=follow`: each box drawn once
+and followed, as the add-on does). `real_check.py` takes boxes
 drawn by hand the same way in `AUTOSOLVE_MASK=boxes.json`.
 
 ## Build the packages
