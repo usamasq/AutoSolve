@@ -100,8 +100,8 @@ def run_native(clip, mode):
 def run_core(clip):
     from autosolve.core import ui_preview as U
     state = {}
-    side = os.environ.get("AUTOSOLVE_MAX_SIDE")  # measuring: track at this size instead
-    U._track_worker(reader_for_clip(clip, max_side=int(side)) if side else reader_for_clip(clip), state)
+    side = os.environ.get("AUTOSOLVE_MAX_SIDE", "1920")  # as the add-on does; 0 = full size
+    U._track_worker(reader_for_clip(clip, max_side=int(side) or None), state)
     if "error" in state:
         return {"valid": False, "reason": state["error"]}
     T.write_to_clip(state["result"], clip, prefix="AS", tracking_object=camera_object(clip)[1])

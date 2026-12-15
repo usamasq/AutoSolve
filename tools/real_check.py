@@ -35,8 +35,8 @@ else:
     U._sync_scene_to_clip(bpy.context.scene, clip)
     t0 = time.time()
     state = {}
-    side = os.environ.get("AUTOSOLVE_MAX_SIDE")  # measuring: track at this size instead
-    reader = frames.reader_for_clip(clip, max_side=int(side)) if side else frames.reader_for_clip(clip)
+    side = os.environ.get("AUTOSOLVE_MAX_SIDE", "1920")  # as the add-on does; 0 = full size
+    reader = frames.reader_for_clip(clip, max_side=int(side) or None)
     U._track_worker(reader, state)
     tracks.write_to_clip(state["result"], clip, prefix="AS", tracking_object=snapshot.camera_object(clip)[1])
     t1 = time.time()

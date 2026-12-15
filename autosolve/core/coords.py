@@ -47,6 +47,22 @@ def scene_frame_to_clip_frame(scene_frame, clip_frame_start):
     return int(scene_frame) - int(clip_frame_start) + 1
 
 
+# Tracking runs on frames at most this wide (or tall). Footage larger than this, such as
+# 4K, is tracked on downscaled frames and the tracks are scaled back up: decoding stays
+# the same, tracking takes about half the time, and on the 4K benchmark shots and real
+# 4K clips the solves are as accurate (docs/benchmark).
+TRACK_MAX_SIDE = 1920
+
+
+def px_unit(width, height):
+    """Clip pixels per tracking pixel. Pixel thresholds tuned on tracking pixels are
+    multiplied by this, so they mean the same on 4K as on HD."""
+    import os
+    if os.environ.get("AUTOSOLVE_NO_PX_SCALE"):  # TEMP: measuring
+        return 1.0
+    return max(1.0, max(width, height) / TRACK_MAX_SIDE)
+
+
 def resize_scale(src_w, src_h, max_side):
     """Uniform scale factor so the longer side is at most max_side (never upscales)."""
     return min(1.0, float(max_side) / max(src_w, src_h))

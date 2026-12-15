@@ -13,6 +13,8 @@ def epipolar_filter(ts: TrackSet, gap=6, step=3, thresh_px=1.0, min_points=16):
     occlusion edges ('T-junctions'), reflections and tracker slips.
     """
     import cv2
+    from .coords import px_unit
+    thresh_px *= px_unit(ts.width, ts.height)
     vis = ts.visible.copy()
     N, T = vis.shape
     for t in range(0, max(1, T - gap), step):

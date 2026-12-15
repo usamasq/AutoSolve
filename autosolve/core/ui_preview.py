@@ -297,8 +297,9 @@ class AUTOSOLVE_OT_core_track_solve(_Modal, Operator):
             self.report({"ERROR"}, "Clip needs at least 10 frames")
             return {"CANCELLED"}
         from .frames import reader_for_clip
+        from .coords import TRACK_MAX_SIDE
         try:
-            reader = reader_for_clip(clip)
+            reader = reader_for_clip(clip, max_side=TRACK_MAX_SIDE)
         except (IOError, OSError) as e:
             self.report({"ERROR"}, f"Can't read the footage: {e}")
             return {"CANCELLED"}
