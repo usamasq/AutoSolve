@@ -293,6 +293,8 @@ class AUTOSOLVE_OT_solve_tracks(_Modal, Operator):
         if self.use_lens and settings:
             settings.focal_known = True
         _sync_scene_to_clip(context.scene, clip)
+        from .plane_blender import show
+        show(clip, planes=False)  # the camera's tracks are what changes
         self.t0 = time.time()
         self.timer = None
         # No pruning: these are the user's tracks, so none are deleted.
@@ -382,6 +384,8 @@ class AUTOSOLVE_OT_core_track_solve(_Modal, Operator):
         self.t0 = time.time()
         self.phase = "track"
         _sync_scene_to_clip(context.scene, clip)
+        from .plane_blender import show
+        show(clip, planes=False)  # the camera's tracks are what changes
         self._begin_modal(context)
         self.state = {"progress": 0.0, "message": "Starting..."}
         _job["state"] = self.state
@@ -508,9 +512,14 @@ class AUTOSOLVE_OT_plane_track(_Modal, Operator):
         from .frames import reader_for_clip
         from .coords import TRACK_MAX_SIDE, scene_frame_to_clip_frame
         from .plane_blender import active_plane, corners_at
+        from .plane_blender import start_frame
         clip = context.edit_movieclip
         plane = active_plane(clip)
-        frame = scene_frame_to_clip_frame(context.scene.frame_current, clip.frame_start)
+        current = scene_frame_to_clip_frame(context.scene.frame_current, clip.frame_start)
+        frame = start_frame(clip, plane, current)
+        if frame is None:
+            self.report({"ERROR"}, "First drag the plane's 4 corners onto the surface's corners")
+            return {"CANCELLED"}
         quad = corners_at(clip, plane, frame)
         try:
             reader = reader_for_clip(clip, max_side=TRACK_MAX_SIDE)
@@ -565,7 +574,7 @@ class AUTOSOLVE_OT_plane_track(_Modal, Operator):
         write(clip, plane, result)
         first, last = min(result), max(result)
         lost = first > self.span[0] or last < self.span[1]
-        msg = f"Plane tracked on clip frames {first}-{last}"
+        msg = f"Plane tracked from frame {self.frame} on frames {first}-{last}"
         if lost:
             msg += (" of " + f"{self.span[0]}-{self.span[1]}: lost beyond that (the surface left the "
                     "picture, went behind something, or has too little detail). To go on, place the "

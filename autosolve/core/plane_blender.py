@@ -12,6 +12,7 @@ import numpy as np
 import bpy
 
 OBJECT = "AutoSolve Planes"
+PROP = "autosolve_planes"  # on the clip: {plane name: {"placed": clip frame, "start": corners}}
 
 
 def planes_object(clip, create=False):
@@ -20,6 +21,51 @@ def planes_object(clip, create=False):
     if obj is None and create:
         obj = clip.tracking.objects.new(OBJECT)
     return obj
+
+
+def camera_object(clip):
+    return next(o for o in clip.tracking.objects if o.is_camera)
+
+
+def show(clip, planes):
+    """Show the planes (True) or the camera's tracks (False) in the Clip Editor: it
+    draws the active tracking object's tracks and planes only."""
+    obj = planes_object(clip) if planes else camera_object(clip)
+    if obj is not None:
+        clip.tracking.objects.active = obj
+
+
+def showing_planes(clip):
+    obj = planes_object(clip)
+    return obj is not None and clip.tracking.objects.active == obj
+
+
+def _info(clip, plane):
+    return clip.get(PROP, {}).get(plane.name, {})
+
+
+def _set_info(clip, plane, **kw):
+    d = {k: dict(v) for k, v in clip.get(PROP, {}).items()}
+    d.setdefault(plane.name, {}).update(kw)
+    clip[PROP] = d
+
+
+def note_placed(clip, plane, clip_frame):
+    """The user placed the plane's corners on `clip_frame` (plane_watch sees it)."""
+    _set_info(clip, plane, placed=int(clip_frame))
+
+
+def start_frame(clip, plane, current):
+    """The frame to track from: where the user last placed the corners, else `current`.
+    None when the corners are still where Add Plane put them (not placed yet)."""
+    f = _info(clip, plane).get("placed")
+    if f is not None and plane.markers.find_frame(f, exact=True) is not None:
+        return int(f)
+    start = _info(clip, plane).get("start")
+    q = corners_at(clip, plane, current)
+    if start is not None and q is not None and np.abs(q.ravel() - np.array(start)).max() < 0.5:
+        return None
+    return current
 
 
 def active_plane(clip):
@@ -59,6 +105,8 @@ def add_plane(clip, clip_frame, quad_px=None):
                             [w / 2 + s, h / 2 - s], [w / 2 - s, h / 2 - s]])
     obj = planes_object(clip, create=True)
     clip.tracking.objects.active = obj
+    if bpy.context.scene.active_clip is None:
+        bpy.context.scene.active_clip = clip
     name = _unique({p.name for p in obj.plane_tracks}, "Plane")
     for t in obj.tracks:
         t.select = False
@@ -79,7 +127,11 @@ def add_plane(clip, clip_frame, quad_px=None):
     # Blender starts from the corner tracks' bounding box; use the corners as given.
     set_corners(clip, plane, clip_frame, quad_px)
     for t in made:
-        t.select = False
+        # Kept (Blender rebuilds the plane from them when a corner is dragged) but hidden.
+        t.select, t.hide = False, True
+    _set_info(clip, plane, start=[float(v) for v in np.asarray(quad_px, float).ravel()])
+    from . import plane_watch
+    plane_watch.sync(clip)
     return plane
 
 
@@ -120,10 +172,11 @@ def write(clip, plane, result):
             m.corners = [tuple(c) for c in pixels_to_marker(q, w, h)]
             m.mute = True
     obj = planes_object(clip)
+    # The corner tracks get no markers past the ends: when a corner is dragged Blender
+    # carries the change along the plane wherever all four have markers.
     for i, t in enumerate(corner_tracks(obj, plane) if obj else []):
         for f in frames:
             m = t.markers.find_frame(f, exact=True) or t.markers.insert_frame(f)
             m.co, m.mute = tuple(pixels_to_marker(result[f][i:i + 1], w, h)[0]), False
-        for f, _ in ends:
-            if t.markers.find_frame(f, exact=True) is None:
-                t.markers.insert_frame(f).mute = True
+    from . import plane_watch
+    plane_watch.sync(clip)

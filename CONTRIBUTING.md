@@ -104,6 +104,8 @@ autosolve/
     ├── masks.py, mask_follow.py, mask_watch.py  # Mask Moving Things
     ├── plane.py             # Plane tracking (homography against the first frame's surface)
     ├── plane_blender.py     # The planes tracking object, its plane tracks and corners
+    ├── plane_watch.py       # Remembers the frame the user placed a plane's corners on
+    ├── compositor.py        # Pinned plane images in the scene's compositor
     └── ui_preview.py        # Auto-Track & Solve and Solve These Tracks operators
 tests/                   # Headless tests: python tests/<name>.py -- shot.mp4
 tools/                   # Shot generator, benchmark, package and install checks

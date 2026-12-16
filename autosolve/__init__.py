@@ -24,7 +24,7 @@ if HAS_BPY:
     from . import properties
     from . import operators
     from . import ui
-    from .core import ui_preview, mask_watch
+    from .core import ui_preview, mask_watch, plane_watch
     from . import ui_place
 
 if HAS_BPY:
@@ -36,6 +36,7 @@ if HAS_BPY:
         ui_preview,
         ui_place,
         mask_watch,
+        plane_watch,
     )
 
 

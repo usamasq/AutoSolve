@@ -35,6 +35,8 @@ class AUTOSOLVE_OT_setup_scene(Operator):
         _match_render_to_clip(context.scene, clip)
         obj = _camera_obj(clip)
         clip.tracking.active_object_index = list(clip.tracking.objects).index(obj)
+        from .core import compositor
+        pins = compositor.pinned(context.scene)
         chosen = [t for t in obj.tracks if t.select and t.has_bundle]
         try:
             if len(chosen) >= 3:
@@ -53,6 +55,12 @@ class AUTOSOLVE_OT_setup_scene(Operator):
             bpy.ops.clip.setup_tracking_scene()
             from .core import scene as scene_setup
             scene_setup.finish(context.scene, clip, floor_found=bool(n))
+            # Blender's setup made a new compositor tree: pin the planes on it again.
+            from .core.plane_blender import planes_object
+            planes = planes_object(clip)
+            for name in pins:
+                if planes is not None and (p := planes.plane_tracks.get(name)) is not None:
+                    compositor.pin(context.scene, clip, p)
         except Exception as e:
             self.report({'ERROR'}, f"Creating the scene failed: {e}")
             return {'CANCELLED'}
@@ -80,6 +88,8 @@ class AUTOSOLVE_OT_smooth_tracks(Operator):
         clip = context.edit_movieclip
         settings = context.scene.autosolve
         before = _camera_obj(clip).reconstruction.average_error
+        from .core.plane_blender import show
+        show(clip, planes=False)
         moved = smoothing.smooth_tracks(_camera_obj(clip).tracks, settings.track_smooth_factor)
         if not moved:
             self.report({'WARNING'}, "Nothing to smooth: the tracks are too short or smoothing is 0")
@@ -121,6 +131,8 @@ class AUTOSOLVE_OT_mask_edit(Operator):
             mask = bpy.data.masks.new(name="AutoSolve mask")
             mask.layers.active = mask.layers.new(name="Moving things")
         clip.autosolve_mask = mask
+        from .core.plane_blender import show
+        show(clip, planes=False)
         space.mask = mask
         space.mode = 'MASK'
         space.show_mask_overlay = True
@@ -191,25 +203,78 @@ class AUTOSOLVE_OT_plane_add(Operator):
         return {'FINISHED'}
 
 
-class AUTOSOLVE_OT_plane_show(Operator):
-    bl_idname = "autosolve.plane_show"
-    bl_label = "Show Planes"
-    bl_description = ("Show AutoSolve's plane tracks in the Clip Editor (Blender shows the plane "
-                      "tracks of the active tracking object only)")
+class AUTOSOLVE_OT_plane_view(Operator):
+    bl_idname = "autosolve.plane_view"
+    bl_label = "Show"
+    bl_description = "What the Clip Editor shows: the camera's tracks or the planes"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    planes: bpy.props.BoolProperty(options={'SKIP_SAVE'})
+
+    @classmethod
+    def description(cls, context, props):
+        return ("Show the planes in the Clip Editor" if props.planes
+                else "Show the camera's tracks in the Clip Editor")
+
+    @classmethod
+    def poll(cls, context):
+        from .core.plane_blender import planes_object
+        clip = getattr(context, "edit_movieclip", None)
+        return clip is not None and planes_object(clip) is not None
+
+    def execute(self, context):
+        from .core.plane_blender import show
+        show(context.edit_movieclip, self.planes)
+        return {'FINISHED'}
+
+
+class AUTOSOLVE_OT_plane_pin(Operator):
+    bl_idname = "autosolve.plane_pin"
+    bl_label = "Put on Render"
+    bl_description = ("Lay the plane's image on the footage in the render, following the plane "
+                      "(adds it to the compositor). Render Frame shows it")
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        from .core.plane_blender import active_plane
+        clip = getattr(context, "edit_movieclip", None)
+        plane = active_plane(clip) if clip else None
+        return plane is not None and plane.image is not None
+
+    def execute(self, context):
+        from .core import compositor
+        from .core.plane_blender import active_plane
+        clip = context.edit_movieclip
+        plane = active_plane(clip)
+        try:
+            compositor.pin(context.scene, clip, plane)
+        except ValueError as e:
+            self.report({'ERROR'}, f"Can't put it on the render: {e}")
+            return {'CANCELLED'}
+        self.report({'INFO'}, f"{plane.image.name} is on {plane.name} in the render: press F12 to see it")
+        return {'FINISHED'}
+
+
+class AUTOSOLVE_OT_plane_unpin(Operator):
+    bl_idname = "autosolve.plane_unpin"
+    bl_label = "Take Off Render"
+    bl_description = "Take the plane's image out of the render (the compositor)"
     bl_options = {'REGISTER', 'UNDO'}
 
     def execute(self, context):
-        from .core.plane_blender import planes_object
-        obj = planes_object(context.edit_movieclip)
-        if obj is None:
+        from .core import compositor
+        from .core.plane_blender import active_plane
+        plane = active_plane(context.edit_movieclip)
+        if plane is None or not compositor.unpin(context.scene, plane.name):
             return {'CANCELLED'}
-        context.edit_movieclip.tracking.objects.active = obj
         return {'FINISHED'}
 
 
 classes = (AUTOSOLVE_OT_setup_scene, AUTOSOLVE_OT_smooth_tracks,
            AUTOSOLVE_OT_mask_edit, AUTOSOLVE_OT_mask_done, AUTOSOLVE_OT_mask_clear,
-           AUTOSOLVE_OT_plane_add, AUTOSOLVE_OT_plane_show)
+           AUTOSOLVE_OT_plane_add, AUTOSOLVE_OT_plane_view, AUTOSOLVE_OT_plane_pin,
+           AUTOSOLVE_OT_plane_unpin)
 
 
 def register():

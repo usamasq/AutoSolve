@@ -199,21 +199,37 @@ assert items.count("<autosolve.place>") == 7, items  # Floor, Wall and five thin
 labels = [t for t in items if not t.startswith(("<", "["))]
 assert len(labels) <= 8, labels
 
-# Plane tracking: Add Plane, then the plane with Track Plane and its image; Show Planes
-# when another tracking object is the active one.
+# Plane tracking: Add Plane; then the view switch, Track Plane and the image; with an
+# image, Put on Render; once on the render, Render Frame. Camera steps show the camera.
 assert "<autosolve.plane_add>" in items and "<autosolve.plane_track>" not in items
 with blender_ctx.clip_editor(clip):
     assert bpy.ops.autosolve.plane_add() == {"FINISHED"}
+    assert not any(t.select or not t.hide for t in clip.tracking.objects["AutoSolve Planes"].tracks)
 items = draw_all(clip, "plane added")
-for need in ("<autosolve.plane_track>", "[image]", "<image.open>", "<autosolve.plane_add>"):
+for need in ("<autosolve.plane_view>", "<autosolve.plane_track>", "[image]", "<image.open>",
+             "<autosolve.plane_add>"):
     assert need in items, (need, items)
-assert "<autosolve.plane_show>" not in items
+assert "<autosolve.plane_pin>" not in items
 clip.tracking.objects.active = clip.tracking.objects[0]
-items = draw_all(clip, "camera object active")
-assert "<autosolve.plane_show>" in items
 with blender_ctx.clip_editor(clip):
-    assert bpy.ops.autosolve.plane_show() == {"FINISHED"}
-assert clip.tracking.objects.active.name == "AutoSolve Planes"
+    assert bpy.ops.autosolve.plane_view(planes=True) == {"FINISHED"}
+    assert clip.tracking.objects.active.name == "AutoSolve Planes"
+    assert bpy.ops.autosolve.plane_view(planes=False) == {"FINISHED"}
+    assert clip.tracking.objects.active.is_camera
+    bpy.ops.autosolve.plane_view(planes=True)
+    assert bpy.ops.autosolve.mask_edit() == {"FINISHED"}  # a camera step: the camera's tracks
+    assert clip.tracking.objects.active.is_camera
+    bpy.ops.autosolve.mask_done()
+plane = clip.tracking.objects["AutoSolve Planes"].plane_tracks[0]
+plane.image = bpy.data.images.new("logo", 32, 32)
+items = draw_all(clip, "plane with an image")
+assert "<autosolve.plane_pin>" in items, items
+with blender_ctx.clip_editor(clip):
+    assert bpy.ops.autosolve.plane_pin() == {"FINISHED"}
+items = draw_all(clip, "plane on the render")
+assert "<autosolve.plane_unpin>" in items and items.count("<render.render>") == 2, items
+plane.image = bpy.data.images.new("logo 2", 32, 32)  # another image: Put on Render again
+assert "<autosolve.plane_pin>" in draw_all(clip, "image changed")
 print("   " + " | ".join(items))
 
 # Scene matches the clip.

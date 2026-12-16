@@ -3,15 +3,15 @@
 ## Unreleased
 
 ### New
-- **Plane Track.** Follows a flat surface (a phone screen, a sign, a wall, a poster) so
-  you can pin an image or video on it. Click **Add Plane**, drag its 4 corners onto the
-  surface's corners on any frame, and click **Track Plane**: AutoSolve follows it through
-  the shot, forwards and backwards, even when something passes in front, and writes a
-  normal Blender plane track (use it with the Plane Track Deform node). If it loses the
-  surface it says where, and tracking again from a frame there keeps what was done. On
-  13 of 14 benchmark shots it followed the surface on all or nearly all frames, with the
-  corners within 0.1-1.7 px (median); a face with stripes in one direction only was lost
-  after 7 frames (docs/benchmark).
+- **Plane Track.** Pin an image or video on a flat surface (a screen, a sign, a wall).
+  Add Plane, drag its 4 corners onto the surface, Track Plane, pick an image, **Put on
+  Render**: AutoSolve follows the surface both ways, even when something passes in front,
+  and adds the image to the compositor along the plane, so F12 shows it. Works without a
+  camera solve; Create 3D Scene keeps it, under the 3D objects. Tracking starts on the
+  frame where the corners were placed, whichever frame is showing. On 13 of 14
+  benchmark shots it followed the surface on all or nearly all frames, corners within
+  0.1-1.7 px (median); a face striped in one direction was lost after 7 frames
+  (docs/benchmark).
 - **Mask Moving Things.** Draw around people, cars and anything else that moves, once,
   on any frame where it's in view, with Blender's mask tools (a square, a circle or an
   outline). Each shape remembers the frame it was drawn or last moved on, and AutoSolve
