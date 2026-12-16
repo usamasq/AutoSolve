@@ -35,7 +35,7 @@ Render a test shot with a known camera, then run a test on it:
 
 CI runs these on every push, on Windows, macOS and Linux with Blender 5.2 and 5.3:
 `test_addon`, `test_core`, `test_nondestructive`, `test_solve_checks`, `test_ui`,
-`test_scene`, `test_preview_operator`, `test_place` and `test_masks`, plus `test_frames` on Linux.
+`test_scene`, `test_preview_operator`, `test_place`, `test_masks` and `test_plane`, plus `test_frames` on Linux.
 
 ## Benchmark
 
@@ -74,6 +74,11 @@ EXT=$(.venv/bin/python -c "import bpy, os; print(os.path.join(bpy.utils.system_r
 `tools/install_test.py` installs a built zip into a clean Blender profile and checks it
 uses its own OpenCV.
 
+To check plane tracking: `tools/shot_planes.py -- shots` writes `<shot>_plane.json`
+(the corners of an unblocked still face, from the true camera), and
+`tools/plane_bench.py -- shots` tracks it from its middle frame and scores the corners.
+`test_plane` uses the file when it is beside the shot.
+
 ## Project layout
 
 ```
@@ -96,6 +101,9 @@ autosolve/
     ├── surface.py           # Fits the surface under the cursor
     ├── lens.py              # The solved camera with distortion, for drawing over the shot
     ├── smoothing.py         # Track smoothing for Reduce Jitter
+    ├── masks.py, mask_follow.py, mask_watch.py  # Mask Moving Things
+    ├── plane.py             # Plane tracking (homography against the first frame's surface)
+    ├── plane_blender.py     # The planes tracking object, its plane tracks and corners
     └── ui_preview.py        # Auto-Track & Solve and Solve These Tracks operators
 tests/                   # Headless tests: python tests/<name>.py -- shot.mp4
 tools/                   # Shot generator, benchmark, package and install checks

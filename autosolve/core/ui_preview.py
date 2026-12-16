@@ -466,7 +466,115 @@ class AUTOSOLVE_OT_core_track_solve(_Modal, Operator):
         return r if r is not None else _run_to_end(self, context)
 
 
-classes = (AUTOSOLVE_OT_core_track_solve, AUTOSOLVE_OT_solve_tracks)
+# ── Plane tracking ───────────────────────────────────────────────────────────
+
+def _plane_worker(reader, t0, quad, state):
+    """Off the main thread: follows the quad through the footage (core/plane.py)."""
+    try:
+        from . import plane
+
+        def progress(p):
+            state["progress"] = p
+            state["message"] = f"Tracking the plane ({p:.0%})"
+        out = plane.track(((i - reader.start, img) for i, img in reader), t0, quad, reader.count,
+                          progress=progress, cancelled=lambda: state.get("cancel"))
+        if out is None:
+            state["cancelled"] = True
+        else:
+            state["result"] = out
+    except Exception as e:  # reported on the main thread
+        state["error"] = f"{type(e).__name__}: {e}"
+
+
+class AUTOSOLVE_OT_plane_track(_Modal, Operator):
+    bl_idname = "autosolve.plane_track"
+    bl_label = "Track Plane"
+    bl_description = ("Follow the plane's corners through the whole shot, both ways from this frame. "
+                      "Place them on the flat surface's corners here first")
+    bl_options = {"REGISTER", "UNDO"}
+
+    @classmethod
+    def poll(cls, context):
+        from .plane_blender import active_plane
+        clip = getattr(context, "edit_movieclip", None)
+        return clip is not None and not _job.get("running") and active_plane(clip) is not None
+
+    def execute(self, context):
+        try:
+            import cv2  # noqa: F401
+        except ImportError:
+            self.report({"ERROR"}, "OpenCV wheel missing: reinstall AutoSolve from the platform zip")
+            return {"CANCELLED"}
+        from .frames import reader_for_clip
+        from .coords import TRACK_MAX_SIDE, scene_frame_to_clip_frame
+        from .plane_blender import active_plane, corners_at
+        clip = context.edit_movieclip
+        plane = active_plane(clip)
+        frame = scene_frame_to_clip_frame(context.scene.frame_current, clip.frame_start)
+        quad = corners_at(clip, plane, frame)
+        try:
+            reader = reader_for_clip(clip, max_side=TRACK_MAX_SIDE)
+        except (IOError, OSError) as e:
+            self.report({"ERROR"}, f"Can't read the footage: {e}")
+            return {"CANCELLED"}
+        t0 = frame - 1 - reader.start
+        if quad is None or not 0 <= t0 < reader.count:
+            self.report({"ERROR"}, "Go to a frame of the clip where the plane's corners are on the surface")
+            return {"CANCELLED"}
+        self.clip_name, self.plane_name, self.frame = clip.name, plane.name, frame
+        self.start, self.span = reader.start, (reader.start + 1, reader.start + reader.count)
+        self._begin_modal(context)
+        self.state = {"progress": 0.0, "message": "Tracking the plane..."}
+        _job["state"] = self.state
+        self.thread = threading.Thread(target=_plane_worker, daemon=True,
+                                       args=(reader, t0, quad * reader.scale, self.state))
+        self.scale = reader.scale
+        self.thread.start()
+        _status(self, context, self.state["message"], 0.0)
+        return {"RUNNING_MODAL"}
+
+    def modal(self, context, event):
+        if event.type == "ESC":
+            self.state["cancel"] = True
+            self._end(context)
+            self.report({"WARNING"}, "Cancelled; the plane was not changed")
+            return {"CANCELLED"}
+        if event.type != "TIMER":
+            return {"PASS_THROUGH"}
+        _status(self, context, self.state["message"], self.state["progress"])
+        if self.thread.is_alive():
+            return {"RUNNING_MODAL"}
+        self._end(context)
+        return self._finish(context, self.state)
+
+    def _finish(self, context, state):
+        """Write the result (main thread). Also used without the modal (tests)."""
+        from .plane_blender import planes_object, write
+        if "error" in state:
+            self.report({"ERROR"}, f"Plane tracking failed: {state['error']}")
+            return {"CANCELLED"}
+        if state.get("cancelled"):
+            return {"CANCELLED"}
+        clip = bpy.data.movieclips.get(self.clip_name)
+        obj = planes_object(clip) if clip else None
+        plane = obj.plane_tracks.get(self.plane_name) if obj else None
+        if plane is None:
+            self.report({"ERROR"}, "The plane was removed while tracking; nothing was changed")
+            return {"CANCELLED"}
+        result = {t + self.start + 1: q / self.scale for t, q in state["result"].items()}
+        write(clip, plane, result)
+        first, last = min(result), max(result)
+        lost = first > self.span[0] or last < self.span[1]
+        msg = f"Plane tracked on clip frames {first}-{last}"
+        if lost:
+            msg += (" of " + f"{self.span[0]}-{self.span[1]}: lost beyond that (the surface left the "
+                    "picture, went behind something, or has too little detail). To go on, place the "
+                    "corners on a frame there and track again; frames already tracked are kept")
+        self.report({"WARNING"} if lost else {"INFO"}, msg)
+        return {"FINISHED"}
+
+
+classes = (AUTOSOLVE_OT_core_track_solve, AUTOSOLVE_OT_solve_tracks, AUTOSOLVE_OT_plane_track)
 
 
 def register():

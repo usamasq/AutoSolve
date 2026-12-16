@@ -46,11 +46,17 @@ def _solve(clip, tripod=False, refine_focal=False, refine_radial=False, kf=None)
     s.refine_intrinsics_radial_distortion = refine_radial
     s.refine_intrinsics_principal_point = False
     s.refine_intrinsics_tangential_distortion = False
+    # Blender solves the active tracking object: make it the camera (a plane track may
+    # have left its own object active), and put the user's choice back after.
+    active = clip.tracking.active_object_index
+    clip.tracking.active_object_index = list(clip.tracking.objects).index(_camera(clip))
     with clip_editor(clip):
         try:
             bpy.ops.clip.solve_camera()
         except RuntimeError as e:
             return {"valid": False, "error": None, "message": str(e).strip()}
+        finally:
+            clip.tracking.active_object_index = active
     r = _camera(clip).reconstruction
     valid = bool(r.is_valid)
     if valid and len(_tracks_with_bundles(clip)) < MIN_BUNDLES:

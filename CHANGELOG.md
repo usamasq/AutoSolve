@@ -3,6 +3,15 @@
 ## Unreleased
 
 ### New
+- **Plane Track.** Follows a flat surface (a phone screen, a sign, a wall, a poster) so
+  you can pin an image or video on it. Click **Add Plane**, drag its 4 corners onto the
+  surface's corners on any frame, and click **Track Plane**: AutoSolve follows it through
+  the shot, forwards and backwards, even when something passes in front, and writes a
+  normal Blender plane track (use it with the Plane Track Deform node). If it loses the
+  surface it says where, and tracking again from a frame there keeps what was done. On
+  13 of 14 benchmark shots it followed the surface on all or nearly all frames, with the
+  corners within 0.1-1.7 px (median); a face with stripes in one direction only was lost
+  after 7 frames (docs/benchmark).
 - **Mask Moving Things.** Draw around people, cars and anything else that moves, once,
   on any frame where it's in view, with Blender's mask tools (a square, a circle or an
   outline). Each shape remembers the frame it was drawn or last moved on, and AutoSolve
@@ -17,6 +26,8 @@
   what you entered.
 
 ### Fixed
+- Solving now always solves the camera, even when another tracking object (such as
+  the planes) is the active one in the Clip Editor.
 - A solve that placed only a handful of tracks could win the lens search with an
   error near zero, ending on a nonsense focal length (12 mm on the moving-boxes shot).
   Such solves now count as failed.

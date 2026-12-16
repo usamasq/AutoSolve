@@ -303,10 +303,63 @@ class AUTOSOLVE_PT_more(Panel):
         layout.operator("autosolve.core_track_solve", text="Track Again", icon='FILE_REFRESH')
 
 
+PLANE_HINT = ("Follows a flat surface (a screen,", "a sign, a wall) to pin an image on it")
+PLANE_PLACE = ("Drag its 4 corners onto the", "surface's corners, on any frame")
+
+
+class AUTOSOLVE_PT_plane(Panel):
+    """Plane tracking: a flat surface followed through the shot (core/plane.py)."""
+    bl_label = "Plane Track"
+    bl_idname = "AUTOSOLVE_PT_plane"
+    bl_space_type = 'CLIP_EDITOR'
+    bl_region_type = 'TOOLS'
+    bl_category = "AutoSolve"
+    bl_parent_id = "AUTOSOLVE_PT_main_panel"
+    bl_options = {'DEFAULT_CLOSED'}
+
+    @classmethod
+    def poll(cls, context):
+        return context.edit_movieclip is not None and not context.scene.autosolve.is_solving
+
+    def draw(self, context):
+        from .core.plane_blender import active_plane, planes_object
+        layout = self.layout
+        clip = context.edit_movieclip
+        plane = active_plane(clip)
+        if plane is None:
+            col = layout.column(align=True)
+            for i, line in enumerate(PLANE_HINT):
+                col.label(text=line, icon='INFO' if i == 0 else 'BLANK1')
+            layout.operator("autosolve.plane_add", icon='MESH_PLANE')
+            return
+        if clip.tracking.objects.active != planes_object(clip):
+            # Blender shows only the active tracking object's plane tracks.
+            layout.operator("autosolve.plane_show", icon='HIDE_OFF')
+        tracked = [m.frame for m in plane.markers if not m.mute]
+        box = layout.box()
+        col = box.column(align=True)
+        col.label(text=plane.name + (" (click a plane to pick another)" if len(planes_object(clip).plane_tracks) > 1
+                                     else ""), icon='MESH_PLANE')
+        if len(tracked) > 1:
+            col.label(text=f"Tracked: frames {min(tracked)}-{max(tracked)}", icon='CHECKMARK')
+        else:
+            for line in PLANE_PLACE:
+                col.label(text=line, icon='BLANK1')
+        box.operator("autosolve.plane_track", text="Track Plane Again" if len(tracked) > 1 else "Track Plane",
+                     icon='TRACKING_FORWARDS')
+        col = layout.column(align=True)
+        col.label(text="Image shown on it:")
+        col.template_ID(plane, "image", open="image.open")
+        if plane.image is not None:
+            col.prop(plane, "image_opacity", text="Opacity", slider=True)
+        layout.operator("autosolve.plane_add", text="Add Another Plane", icon='ADD')
+
+
 classes = (
     AUTOSOLVE_PT_main_panel,
     AUTOSOLVE_PT_lens,
     AUTOSOLVE_PT_more,
+    AUTOSOLVE_PT_plane,
 )
 
 

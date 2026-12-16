@@ -247,6 +247,35 @@ you made by hand, or ones kept from a run that failed. It solves them with the s
 search and checks, and deletes none of them. Use it after deleting tracks on a moving
 object, for example.
 
+### Plane Track: pin an image on a flat surface
+
+Open **Plane Track** in the panel. It follows a flat surface through the shot, such as a
+phone or TV screen, a sign, a poster or a wall, so an image or video can sit on it. It
+doesn't need a camera solve, so you can use it on any clip.
+
+1. Go to a frame where the whole surface is in view and click **Add Plane**. A square
+   appears in the middle of the picture.
+2. Drag its 4 corners onto the surface's 4 corners (click a corner and drag, or press
+   **G**). Zoom in with the mouse wheel to place them exactly: the tracking can't be
+   more exact than your corners.
+3. Click **Track Plane**. AutoSolve follows the surface from this frame to both ends of
+   the shot. A few seconds; **Esc** cancels.
+4. Under **Image shown on it**, open an image or video to see it on the surface in the
+   Clip Editor.
+
+To put it in the render, use Blender's **Plane Track Deform** node in the compositor
+with the clip, the "AutoSolve Planes" tracking object and the plane.
+
+If it loses the surface (it leaves the picture, something covers most of it, or it has
+too little detail), the message says on which frame. Go to a frame past that, place the
+corners again, and click **Track Plane** again: frames already tracked are kept. Plain
+surfaces and patterns of stripes in one direction are hard to follow; a surface with
+some texture or print on it tracks best.
+
+**Add Another Plane** adds one more; click a plane in the clip to pick it. The planes
+live in their own tracking object, so they never mix with the camera's tracks. If you
+don't see them, click **Show Planes**.
+
 ---
 
 ## When things go wrong

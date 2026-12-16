@@ -227,6 +227,40 @@ The 1080p files of the same clips measure 26.1, 31.4 and 19.0 mm. With the limit
 unscaled the park road read 27-28 mm on three runs; scaling them brought it back to
 18.4. Solve time is not tracking time and varies with the tracks (25-112 s here).
 
+## Plane tracking (2026-12-16)
+
+`core/plane.py` follows the corners of a flat surface from the frame they're placed on,
+both ways. Each frame it tries three guesses (points followed from the last frame, no
+motion, constant motion), refines each against the surface as it looked on the first
+frame (so it doesn't drift), and keeps the one most points agree with. Measured with
+`tools/shot_planes.py` (a still box face nothing passes in front of, seen on the most
+frames; shots with lens distortion skipped) and `tools/plane_bench.py`, corners placed
+exactly on the middle frame of the face's run:
+
+| Shot | Frames followed | Corner error median | 95% | worst |
+|---|---|---|---|---|
+| clean_blur | 48/48 | 0.12 px | 0.24 px | 0.50 px |
+| clean_dolly | 60/60 | 0.07 px | 0.12 px | 0.16 px |
+| clean_handheld | 60/60 | 0.13 px | 0.22 px | 0.25 px |
+| clean_lowtex | 60/60 | 1.00 px | 2.56 px | 3.83 px |
+| clean_orbit | 72/72 | 0.50 px | 1.28 px | 2.18 px |
+| clean_tripod | 60/60 | 0.08 px | 0.15 px | 0.22 px |
+| gimbal_crane | 60/60 | 0.14 px | 0.25 px | 0.28 px |
+| gimbal_push | 7/60 | 1.91 px | 9.29 px | 9.71 px |
+| hard_lowtex | 32/36 | 1.69 px | 3.67 px | 5.41 px |
+| hard_movers | 30/30 | 0.59 px | 1.37 px | 1.48 px |
+| hard_nodal_pan | 58/58 | 0.38 px | 0.69 px | 0.78 px |
+| hard_short | 10/11 | 0.83 px | 2.53 px | 3.06 px |
+| hard_tiny_move | 60/60 | 0.09 px | 0.19 px | 0.23 px |
+| hard_whip_blur | 48/48 | 0.78 px | 1.44 px | 1.54 px |
+
+About 1-2 s for 80 frames at 960x540. The gimbal_push face is narrow with stripes
+in one direction: points slide along the stripes (the aperture problem), too few agree,
+and it is reported lost. Loosening the checks made it follow wrongly (9-22 px off), so
+losing it is the better answer. In the test with a bar passing in front of a textured
+card, all 60 frames were followed within 0.03 px. Corners placed 3 px off on the first
+frame give up to about 6 px off elsewhere: the tracking is as exact as the corners.
+
 ## History
 
 The first baseline (commit 5718b68) aligned solves to the truth by camera position

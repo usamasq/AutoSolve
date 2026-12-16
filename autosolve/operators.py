@@ -164,8 +164,52 @@ class AUTOSOLVE_OT_mask_clear(Operator):
         return {'FINISHED'}
 
 
+class AUTOSOLVE_OT_plane_add(Operator):
+    bl_idname = "autosolve.plane_add"
+    bl_label = "Add Plane"
+    bl_description = ("Add a plane track on this frame, to follow a flat surface (a screen, a sign, a "
+                      "wall) and pin an image or video on it. Drag its corners onto the surface, "
+                      "then Track Plane")
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        return getattr(context, "edit_movieclip", None) is not None and _clip_space(context) is not None
+
+    def execute(self, context):
+        from .core.plane_blender import add_plane
+        from .core.coords import scene_frame_to_clip_frame
+        clip, space = context.edit_movieclip, _clip_space(context)
+        frame = scene_frame_to_clip_frame(context.scene.frame_current, clip.frame_start)
+        if not 1 <= frame <= clip.frame_duration:
+            self.report({'ERROR'}, "Go to a frame of the clip first")
+            return {'CANCELLED'}
+        plane = add_plane(clip, frame)
+        space.mode = 'TRACKING'
+        self.report({'INFO'}, f"{plane.name} added: drag its 4 corners onto the surface's corners, "
+                              "then click Track Plane")
+        return {'FINISHED'}
+
+
+class AUTOSOLVE_OT_plane_show(Operator):
+    bl_idname = "autosolve.plane_show"
+    bl_label = "Show Planes"
+    bl_description = ("Show AutoSolve's plane tracks in the Clip Editor (Blender shows the plane "
+                      "tracks of the active tracking object only)")
+    bl_options = {'REGISTER', 'UNDO'}
+
+    def execute(self, context):
+        from .core.plane_blender import planes_object
+        obj = planes_object(context.edit_movieclip)
+        if obj is None:
+            return {'CANCELLED'}
+        context.edit_movieclip.tracking.objects.active = obj
+        return {'FINISHED'}
+
+
 classes = (AUTOSOLVE_OT_setup_scene, AUTOSOLVE_OT_smooth_tracks,
-           AUTOSOLVE_OT_mask_edit, AUTOSOLVE_OT_mask_done, AUTOSOLVE_OT_mask_clear)
+           AUTOSOLVE_OT_mask_edit, AUTOSOLVE_OT_mask_done, AUTOSOLVE_OT_mask_clear,
+           AUTOSOLVE_OT_plane_add, AUTOSOLVE_OT_plane_show)
 
 
 def register():

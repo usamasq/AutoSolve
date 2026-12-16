@@ -42,6 +42,9 @@ jobs:
       - name: Render the test shot
         run: python tools/gen_shots.py -- shots clean_dolly
 
+      - name: True plane corners for the test shot
+        run: python tools/shot_planes.py -- shots clean_dolly
+
       - name: Can OpenCV open the movie? (diagnostics)
         run: python tools/diag_video.py shots/clean_dolly.mp4
 
@@ -49,7 +52,7 @@ jobs:
         shell: bash
         run: |
           set -e
-          for t in test_addon test_core test_nondestructive test_solve_checks test_ui test_scene test_preview_operator test_place test_masks; do
+          for t in test_addon test_core test_nondestructive test_solve_checks test_ui test_scene test_preview_operator test_place test_masks test_plane; do
             echo "::group::$t"
             python tests/$t.py -- shots/clean_dolly.mp4
             echo "::endgroup::"

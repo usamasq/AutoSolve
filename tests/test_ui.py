@@ -40,6 +40,12 @@ class Layout:
         assert name in data.bl_rna.properties, f"{data.bl_rna.identifier} has no property {name!r}"
         drawn.append(f"[{name}]")
 
+    def template_ID(self, data, name, open=None, **k):
+        assert name in data.bl_rna.properties, f"{data.bl_rna.identifier} has no property {name!r}"
+        if open:
+            self.operator(open)
+        drawn.append(f"[{name}]")
+
     def operator(self, idname, **k):
         mod, op = idname.split(".")
         assert op in dir(getattr(bpy.ops, mod)), f"operator {idname} not registered"
@@ -192,6 +198,23 @@ for need in ("<autosolve.place>", "<render.render>", "<autosolve.smooth_tracks>"
 assert items.count("<autosolve.place>") == 7, items  # Floor, Wall and five things to add
 labels = [t for t in items if not t.startswith(("<", "["))]
 assert len(labels) <= 8, labels
+
+# Plane tracking: Add Plane, then the plane with Track Plane and its image; Show Planes
+# when another tracking object is the active one.
+assert "<autosolve.plane_add>" in items and "<autosolve.plane_track>" not in items
+with blender_ctx.clip_editor(clip):
+    assert bpy.ops.autosolve.plane_add() == {"FINISHED"}
+items = draw_all(clip, "plane added")
+for need in ("<autosolve.plane_track>", "[image]", "<image.open>", "<autosolve.plane_add>"):
+    assert need in items, (need, items)
+assert "<autosolve.plane_show>" not in items
+clip.tracking.objects.active = clip.tracking.objects[0]
+items = draw_all(clip, "camera object active")
+assert "<autosolve.plane_show>" in items
+with blender_ctx.clip_editor(clip):
+    assert bpy.ops.autosolve.plane_show() == {"FINISHED"}
+assert clip.tracking.objects.active.name == "AutoSolve Planes"
+print("   " + " | ".join(items))
 
 # Scene matches the clip.
 sc = bpy.context.scene

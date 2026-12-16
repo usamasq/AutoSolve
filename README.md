@@ -46,6 +46,9 @@ You need **Blender 5.2 or later** on Windows (x64), macOS (Apple Silicon) or Lin
    Wrong floor? Pick **Set Floor** and click the ground.
 6. Press **Render Frame (F12)** to see the result.
 
+To pin an image on a screen or a sign, open **Plane Track** in the panel: add a plane,
+drag its corners onto the surface, and click **Track Plane**.
+
 The panel only shows the step you're on, so you always know what to click next.
 
 **New to this? Read the [step-by-step tutorial](docs/tutorial.md).** It covers filming
