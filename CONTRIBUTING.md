@@ -60,6 +60,11 @@ for the shots with moving objects (boxes around each, from the true camera), and
 and followed, as the add-on does). `real_check.py` takes boxes
 drawn by hand the same way in `AUTOSOLVE_MASK=boxes.json`.
 
+To check plane tracking: `tools/shot_planes.py -- shots` writes `<shot>_plane.json`
+(the corners of an unblocked still face, from the true camera), and
+`tools/plane_bench.py -- shots` tracks it from its middle frame and scores the corners.
+`test_plane` uses the file when it is beside the shot.
+
 ## Build the packages
 
 ```bash
@@ -73,11 +78,6 @@ EXT=$(.venv/bin/python -c "import bpy, os; print(os.path.join(bpy.utils.system_r
 
 `tools/install_test.py` installs a built zip into a clean Blender profile and checks it
 uses its own OpenCV.
-
-To check plane tracking: `tools/shot_planes.py -- shots` writes `<shot>_plane.json`
-(the corners of an unblocked still face, from the true camera), and
-`tools/plane_bench.py -- shots` tracks it from its middle frame and scores the corners.
-`test_plane` uses the file when it is beside the shot.
 
 ## Project layout
 
